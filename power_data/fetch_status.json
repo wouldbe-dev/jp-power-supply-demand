@@ -1,0 +1,82 @@
+{
+  "updated_at_jst": "2026-11-29 15:45:27 JST",
+  "elapsed_sec": 120.7,
+  "power_stats": {
+    "new": 0,
+    "update": 0,
+    "protected": 0,
+    "skip": 0,
+    "nodata": 0,
+    "error": 0
+  },
+  "jepx_stats": null,
+  "area_events": {},
+  "latest": {
+    "hepco": {
+      "name": "北海道電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-11-08 23:30",
+      "rows": 185903
+    },
+    "tohoku": {
+      "name": "東北電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-09-30 23:30",
+      "rows": 181199
+    },
+    "tepco": {
+      "name": "東京電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-11-09 22:30",
+      "rows": 185997
+    },
+    "chubu": {
+      "name": "中部電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-09-30 23:30",
+      "rows": 184079
+    },
+    "hokuriku": {
+      "name": "北陸電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-11-09 22:30",
+      "rows": 185997
+    },
+    "kepco": {
+      "name": "関西電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-11-09 22:00",
+      "rows": 185996
+    },
+    "chugoku": {
+      "name": "中国電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-11-09 22:30",
+      "rows": 185997
+    },
+    "shikoku": {
+      "name": "四国電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-11-09 22:30",
+      "rows": 185997
+    },
+    "kyushu": {
+      "name": "九州電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-11-09 22:30",
+      "rows": 185997
+    },
+    "okinawa": {
+      "name": "沖縄電力",
+      "first_date": "2016-04-01",
+      "last_date": "2026-11-09 22:00",
+      "rows": 183116
+    },
+    "jepx": {
+      "name": "JEPXスポット価格",
+      "first_date": "2005-04-02",
+      "last_date": "2026-10-09 23:30",
+      "rows": 376656
+    }
+  }
+}

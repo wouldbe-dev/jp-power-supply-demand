@@ -1,0 +1,108 @@
+name: Daily Power Data Update & Pages Deploy
+
+on:
+  schedule:
+    # 毎日 09:05 JST (= 00:05 UTC)
+    # 00:00ちょうどはGitHub Actionsの混雑で遅延しやすいため5分ずらして設定
+    - cron: '5 0 * * *'
+  workflow_dispatch:
+    inputs:
+      skip_download:
+        description: 'CSVダウンロードをスキップしてサイト再ビルドのみ実行'
+        type: boolean
+        default: false
+      recent_months:
+        description: '再チェックする直近月数'
+        type: string
+        default: '4'
+      force:
+        description: '全期間を強制再チェック（通常はfalse）'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - 'power_core.py'
+      - 'update_data.py'
+      - 'build_site.py'
+      - 'requirements.txt'
+      - '.github/workflows/daily-update.yml'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-power-data-pages
+  cancel-in-progress: false
+
+jobs:
+  update-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch latest utility & JEPX CSVs (with data-loss protection)
+        if: ${{ inputs.skip_download != true }}
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          RECENT="${{ inputs.recent_months || '4' }}"
+          FORCE_FLAG=""
+          if [ "${{ inputs.force }}" = "true" ]; then
+            FORCE_FLAG="--force"
+          fi
+          python update_data.py --retry-pass --recent-months "$RECENT" $FORCE_FLAG
+
+      - name: Commit & push updated CSVs
+        if: ${{ inputs.skip_download != true }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add power_data/
+          if git diff --cached --quiet; then
+            echo "power_data/ に変更はありませんでした。"
+          else
+            DATE_JST=$(TZ=Asia/Tokyo date +'%Y-%m-%d %H:%M JST')
+            git commit -m "data: update power & JEPX CSVs (${DATE_JST}) [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          fi
+
+      - name: Build static searchable dashboard (noindex + robots.txt)
+        env:
+          PYTHONUTF8: '1'
+        run: python build_site.py --out site
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: update-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

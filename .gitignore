@@ -1,0 +1,21 @@
+# Pythonキャッシュ・ログ・一時ファイル
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.tmp
+.*.tmp.*
+.ipynb_checkpoints/
+
+# ローカル専用・ビルド成果物（GitHub PagesにはActionsから直接デプロイ）
+site/
+reports/
+old/
+使い方.txt
+
+# power_data内のキャッシュ・一時出力
+power_data/.cache/
+power_data/.ipynb_checkpoints/
+power_data/*.ipynb
+power_data/monthly_summary_*.csv
+power_data/monthly_summary_*.xlsx

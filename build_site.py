@@ -1,0 +1,1232 @@
+"""
+GitHub Pages 向け 静的検索ダッシュボード生成スクリプト
+=====================================================
+power_data/ 配下のCSVデータから、ブラウザだけで期間・エリア・粒度（30分/日次/週次/月次）・
+JEPX価格重ね合わせ・エリア比較・年別推移・データ取得状況を検索閲覧できる静的サイトを生成する。
+
+検索エンジン除けとして以下を自動生成する:
+  - robots.txt (Disallow: /)
+  - HTML <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+  - .nojekyll
+
+使い方:
+    python build_site.py               # site/ に生成
+    python build_site.py --out site    # 出力先を指定
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+
+BASE_DIR = Path(__file__).resolve().parent
+os.chdir(BASE_DIR)
+sys.path.insert(0, str(BASE_DIR))
+
+import numpy as np
+import pandas as pd
+import power_core as core
+
+
+def _clean_list(series: pd.Series, ndigits: int = 1) -> list:
+    arr = series.to_numpy()
+    out = []
+    for v in arr:
+        if pd.isna(v) or not np.isfinite(v):
+            out.append(None)
+        elif ndigits == 0:
+            out.append(int(round(float(v))))
+        else:
+            out.append(round(float(v), ndigits))
+    return out
+
+
+def _write_json(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
+    path.write_text(text, encoding='utf-8')
+
+
+def _export_area_datasets(
+    key: str,
+    df: pd.DataFrame,
+    jepx_df: pd.DataFrame | None,
+    out_data_dir: Path,
+    min_30min_ym: str | None = None,
+) -> dict:
+    """1エリア（またはnational）の日次JSON・月別30分JSONを出力し、メタ情報を返す。"""
+    cols = [c for c in core.COLS_ORDER if c in df.columns and df[c].notna().any()]
+    df_use = df[cols].dropna(how='all').sort_index()
+
+    # JEPX 30分シリーズの準備
+    jp_sys_30 = None
+    jp_area_30 = None
+    if jepx_df is not None and not jepx_df.empty:
+        if core.JEPX_SYSTEM_COL in jepx_df.columns:
+            jp_sys_30 = jepx_df[core.JEPX_SYSTEM_COL]
+        area_col = core.JEPX_AREA_COLS.get(key)
+        if area_col and area_col in jepx_df.columns:
+            jp_area_30 = jepx_df[area_col]
+
+    # 1) 日次平均JSON（全期間）
+    daily = df_use.resample('D').mean()
+    daily = daily.dropna(how='all')
+    daily_payload = {
+        'd': [ts.strftime('%Y-%m-%d') for ts in daily.index],
+        'c': {c: _clean_list(daily[c], ndigits=1) for c in cols},
+    }
+    if jp_sys_30 is not None:
+        s_day = jp_sys_30.resample('D').mean().reindex(daily.index)
+        if s_day.notna().any():
+            daily_payload['jp_sys'] = _clean_list(s_day, ndigits=2)
+    if jp_area_30 is not None:
+        a_day = jp_area_30.resample('D').mean().reindex(daily.index)
+        if a_day.notna().any():
+            daily_payload['jp_area'] = _clean_list(a_day, ndigits=2)
+
+    _write_json(out_data_dir / 'daily' / f'{key}.json', daily_payload)
+
+    # 2) 月別30分JSON（検索時に必要な月だけオンデマンド取得）
+    months = []
+    df_30 = df_use
+    if min_30min_ym:
+        df_30 = df_30[df_30.index >= pd.Timestamp(f'{min_30min_ym}-01')]
+
+    if not df_30.empty:
+        ym_groups = df_30.groupby(df_30.index.strftime('%Y-%m'))
+        for ym, g in ym_groups:
+            if g.empty:
+                continue
+            months.append(ym)
+            # タイムスタンプは "DD HH:MM" 形式で軽量化（JS側で ym + "-" を前置）
+            g_cols = [c for c in cols if g[c].notna().any()]
+            m_payload = {
+                'ym': ym,
+                't': [ts.strftime('%d %H:%M') for ts in g.index],
+                'c': {c: _clean_list(g[c], ndigits=0) for c in g_cols},
+            }
+            if jp_sys_30 is not None:
+                s_m = jp_sys_30.reindex(g.index)
+                if s_m.notna().any():
+                    m_payload['jp_sys'] = _clean_list(s_m, ndigits=2)
+            if jp_area_30 is not None:
+                a_m = jp_area_30.reindex(g.index)
+                if a_m.notna().any():
+                    m_payload['jp_area'] = _clean_list(a_m, ndigits=2)
+            _write_json(out_data_dir / '30min' / key / f'{ym}.json', m_payload)
+
+    return {
+        'first': df_use.index.min().strftime('%Y-%m-%d'),
+        'last': df_use.index.max().strftime('%Y-%m-%d'),
+        'last_ts': df_use.index.max().strftime('%Y-%m-%d %H:%M'),
+        'rows': int(len(df_use)),
+        'cols': cols,
+        'months': sorted(months),
+    }
+
+
+INDEX_HTML = r"""<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
+  <meta name="bingbot" content="noindex, nofollow">
+  <title>電力需給ダッシュボード</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #0b0d14;
+      --panel: #151926;
+      --panel-2: #1d2233;
+      --border: #2b3248;
+      --text: #e6ebf5;
+      --muted: #9aa4bf;
+      --accent: #00d4ff;
+      --ok: #39d98a;
+      --warn: #ffb347;
+      --err: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      color: var(--accent);
+      letter-spacing: 0.02em;
+    }
+    .meta-badge {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 20px 0;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-bottom: none;
+      padding: 8px 16px;
+      border-radius: 8px 8px 0 0;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--panel-2); }
+    .tab-btn.active {
+      color: var(--accent);
+      background: var(--bg);
+      border-color: var(--border);
+    }
+    main {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 16px 20px 40px;
+    }
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 16px;
+      align-items: flex-end;
+    }
+    .ctrl-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 130px;
+    }
+    .ctrl-group label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    select, input[type="date"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    .btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-primary {
+      background: #0d4b6e;
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #13638f; color: #fff; }
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .checkbox-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .checkbox-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .kpi .k-label { font-size: 11px; color: var(--muted); }
+    .kpi .k-val { font-size: 20px; font-weight: 700; margin-top: 2px; color: var(--text); }
+    .kpi .k-sub { font-size: 11px; color: var(--muted); }
+    .chart-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 14px;
+    }
+    .chart-box { width: 100%; min-height: 480px; }
+    .chart-box.sub { min-height: 300px; }
+    .notice {
+      padding: 8px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      background: #1b2438;
+      border: 1px solid #2f436b;
+      color: #c8dcff;
+    }
+    .notice.warn {
+      background: #2b2113;
+      border-color: #70501b;
+      color: #ffd89b;
+    }
+    .hidden { display: none !important; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--panel);
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    th, td {
+      padding: 9px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    th { background: var(--panel-2); color: var(--muted); font-weight: 600; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .pill-ok { background: rgba(57,217,138,.18); color: var(--ok); }
+    .pill-warn { background: rgba(255,179,71,.18); color: var(--warn); }
+    .pill-err { background: rgba(255,107,107,.18); color: var(--err); }
+    .loading {
+      color: var(--accent);
+      font-size: 13px;
+      padding: 8px 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚡ 電力需給ダッシュボード</h1>
+    <div class="meta-badge">
+      <span id="hdr-updated">読み込み中...</span>
+      <span>🔒 noindex（検索エンジン非公開）</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="stack">📊 積み上げ（電源構成）</button>
+    <button class="tab-btn" data-tab="compare">📈 エリア比較</button>
+    <button class="tab-btn" data-tab="yearly">📅 年別推移</button>
+    <button class="tab-btn" data-tab="status">🩺 データ取得状況</button>
+  </nav>
+
+  <main>
+    <!-- ── TAB 1: 積み上げ ── -->
+    <section id="tab-stack">
+      <div class="controls">
+        <div class="ctrl-group">
+          <label for="st-area">エリア</label>
+          <select id="st-area"></select>
+        </div>
+        <div class="ctrl-group">
+          <label for="st-from">開始日</label>
+          <input type="date" id="st-from">
+        </div>
+        <div class="ctrl-group">
+          <label for="st-to">終了日</label>
+          <input type="date" id="st-to">
+        </div>
+        <div class="ctrl-group">
+          <label for="st-grain">粒度</label>
+          <select id="st-grain">
+            <option value="30min">30分値（MW）</option>
+            <option value="D" selected>日次平均（MW）</option>
+            <option value="W">週次平均（MW）</option>
+            <option value="M">月次平均（MW）</option>
+          </select>
+        </div>
+        <div class="ctrl-group" style="min-width:auto">
+          <label>クイック期間</label>
+          <div class="preset-row">
+            <button class="btn" data-preset="7">直近7日</button>
+            <button class="btn" data-preset="30">直近30日</button>
+            <button class="btn" data-preset="90">直近90日</button>
+            <button class="btn" data-preset="365">直近1年</button>
+            <button class="btn" data-preset="all">全期間</button>
+          </div>
+        </div>
+        <div class="ctrl-group" style="min-width:auto">
+          <label>JEPX価格</label>
+          <div class="checkbox-row">
+            <label><input type="checkbox" id="st-jepx"> 重ね表示</label>
+            <select id="st-jepx-type">
+              <option value="sys">システムP</option>
+              <option value="area">エリアP</option>
+            </select>
+          </div>
+        </div>
+        <div class="ctrl-group" style="min-width:auto">
+          <label>操作</label>
+          <div class="preset-row">
+            <button class="btn btn-primary" id="st-run">表示更新</button>
+            <button class="btn" id="st-csv">CSV出力</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="st-msg" class="notice hidden"></div>
+      <div id="st-kpis" class="kpis"></div>
+      <div class="chart-card"><div id="st-chart" class="chart-box"></div></div>
+      <div class="chart-card"><div id="st-share-chart" class="chart-box sub"></div></div>
+    </section>
+
+    <!-- ── TAB 2: エリア比較 ── -->
+    <section id="tab-compare" class="hidden">
+      <div class="controls">
+        <div class="ctrl-group" style="flex:1 1 100%">
+          <label>比較エリア</label>
+          <div id="cmp-areas" class="checkbox-row"></div>
+        </div>
+        <div class="ctrl-group">
+          <label for="cmp-col">項目</label>
+          <select id="cmp-col"></select>
+        </div>
+        <div class="ctrl-group">
+          <label for="cmp-from">開始日</label>
+          <input type="date" id="cmp-from">
+        </div>
+        <div class="ctrl-group">
+          <label for="cmp-to">終了日</label>
+          <input type="date" id="cmp-to">
+        </div>
+        <div class="ctrl-group">
+          <label for="cmp-grain">粒度</label>
+          <select id="cmp-grain">
+            <option value="30min">30分値（MW）</option>
+            <option value="D" selected>日次平均（MW）</option>
+            <option value="W">週次平均（MW）</option>
+            <option value="M">月次平均（MW）</option>
+          </select>
+        </div>
+        <div class="ctrl-group" style="min-width:auto">
+          <label>&nbsp;</label>
+          <button class="btn btn-primary" id="cmp-run">比較表示</button>
+        </div>
+      </div>
+      <div id="cmp-msg" class="notice hidden"></div>
+      <div class="chart-card"><div id="cmp-chart" class="chart-box"></div></div>
+    </section>
+
+    <!-- ── TAB 3: 年別推移 ── -->
+    <section id="tab-yearly" class="hidden">
+      <div class="controls">
+        <div class="ctrl-group">
+          <label for="yr-area">エリア</label>
+          <select id="yr-area"></select>
+        </div>
+        <div class="ctrl-group">
+          <label for="yr-col">項目</label>
+          <select id="yr-col"></select>
+        </div>
+        <div class="ctrl-group">
+          <label for="yr-smooth">平滑化</label>
+          <select id="yr-smooth">
+            <option value="1">日次値そのまま</option>
+            <option value="7" selected>7日移動平均</option>
+            <option value="30">30日移動平均</option>
+          </select>
+        </div>
+        <div class="ctrl-group" style="min-width:auto">
+          <label>&nbsp;</label>
+          <button class="btn btn-primary" id="yr-run">表示更新</button>
+        </div>
+      </div>
+      <div class="chart-card"><div id="yr-chart" class="chart-box"></div></div>
+    </section>
+
+    <!-- ── TAB 4: データ取得状況 ── -->
+    <section id="tab-status" class="hidden">
+      <div id="status-summary" class="kpis"></div>
+      <div id="status-note" class="notice">
+        サイト側のデータ処理・一時非公開が発生した場合でも、既存ローカルデータを保護（行単位マージ＆縮小ガード）し、後日自動で再取得します。
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>エリア</th>
+            <th>収録期間</th>
+            <th>最新データ日時</th>
+            <th>30分レコード数</th>
+            <th>直近の取得イベント</th>
+          </tr>
+        </thead>
+        <tbody id="status-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+<script>
+const STATE = {
+  meta: null,
+  dailyCache: {},
+  m30Cache: {},
+  lastStackRows: null,
+};
+
+const COMPARE_PALETTE = [
+  '#00d4ff','#ff6b6b','#ffe066','#39ff14','#b39ddb',
+  '#ffb347','#80ffdb','#ff85c0','#4fc3f7','#a8e063','#cfd8dc'
+];
+
+function $(id) { return document.getElementById(id); }
+
+async function fetchJson(url) {
+  const res = await fetch(url, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${url}`);
+  return res.json();
+}
+
+async function loadDaily(area) {
+  if (!STATE.dailyCache[area]) {
+    STATE.dailyCache[area] = await fetchJson(`data/daily/${area}.json`);
+  }
+  return STATE.dailyCache[area];
+}
+
+function monthsBetween(fromDate, toDate) {
+  const [fy, fm] = fromDate.split('-').map(Number);
+  const [ty, tm] = toDate.split('-').map(Number);
+  const out = [];
+  let y = fy, m = fm;
+  while (y < ty || (y === ty && m <= tm)) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+    m += 1;
+    if (m > 12) { y += 1; m = 1; }
+  }
+  return out;
+}
+
+async function load30MinRange(area, fromDate, toDate) {
+  const avail = new Set((STATE.meta.areas[area]?.months) || []);
+  const targets = monthsBetween(fromDate, toDate).filter(ym => avail.has(ym));
+  const chunks = await Promise.all(targets.map(async ym => {
+    const ck = `${area}/${ym}`;
+    if (!STATE.m30Cache[ck]) {
+      STATE.m30Cache[ck] = await fetchJson(`data/30min/${area}/${ym}.json`);
+    }
+    return STATE.m30Cache[ck];
+  }));
+
+  const ts = [];
+  const colsMap = {};
+  const jpSys = [];
+  const jpArea = [];
+  let hasSys = false, hasArea = false;
+
+  const allCols = new Set();
+  for (const ch of chunks) Object.keys(ch.c || {}).forEach(c => allCols.add(c));
+  allCols.forEach(c => colsMap[c] = []);
+
+  for (const ch of chunks) {
+    const n = ch.t.length;
+    for (let i = 0; i < n; i++) {
+      const fullTs = `${ch.ym}-${ch.t[i]}`;
+      const dPart = fullTs.slice(0, 10);
+      if (dPart < fromDate || dPart > toDate) continue;
+      ts.push(fullTs);
+      for (const c of allCols) {
+        const arr = ch.c[c];
+        colsMap[c].push(arr ? arr[i] : null);
+      }
+      if (ch.jp_sys) { jpSys.push(ch.jp_sys[i]); hasSys = true; } else { jpSys.push(null); }
+      if (ch.jp_area) { jpArea.push(ch.jp_area[i]); hasArea = true; } else { jpArea.push(null); }
+    }
+  }
+  return {
+    x: ts,
+    c: colsMap,
+    jp_sys: hasSys ? jpSys : null,
+    jp_area: hasArea ? jpArea : null,
+  };
+}
+
+function aggregateDaily(daily, fromDate, toDate, grain) {
+  const idx = [];
+  for (let i = 0; i < daily.d.length; i++) {
+    const d = daily.d[i];
+    if (d >= fromDate && d <= toDate) idx.push(i);
+  }
+  const cols = Object.keys(daily.c);
+
+  if (grain === 'D') {
+    const x = idx.map(i => daily.d[i]);
+    const c = {};
+    for (const col of cols) c[col] = idx.map(i => daily.c[col][i]);
+    return {
+      x,
+      c,
+      jp_sys: daily.jp_sys ? idx.map(i => daily.jp_sys[i]) : null,
+      jp_area: daily.jp_area ? idx.map(i => daily.jp_area[i]) : null,
+    };
+  }
+
+  // 週次(月曜開始) or 月次(YYYY-MM-01)
+  const buckets = new Map();
+  const keyFn = (dStr) => {
+    if (grain === 'M') return dStr.slice(0, 7) + '-01';
+    const dt = new Date(dStr + 'T00:00:00Z');
+    const day = (dt.getUTCDay() + 6) % 7; // Mon=0
+    dt.setUTCDate(dt.getUTCDate() - day);
+    return dt.toISOString().slice(0, 10);
+  };
+
+  for (const i of idx) {
+    const bk = keyFn(daily.d[i]);
+    if (!buckets.has(bk)) buckets.set(bk, []);
+    buckets.get(bk).push(i);
+  }
+
+  const keys = Array.from(buckets.keys()).sort();
+  const avgArr = (arr, idxs) => {
+    if (!arr) return null;
+    let sum = 0, cnt = 0;
+    for (const i of idxs) {
+      const v = arr[i];
+      if (v !== null && v !== undefined && Number.isFinite(v)) { sum += v; cnt++; }
+    }
+    return cnt ? Math.round((sum / cnt) * 100) / 100 : null;
+  };
+
+  const c = {};
+  for (const col of cols) c[col] = keys.map(k => avgArr(daily.c[col], buckets.get(k)));
+  return {
+    x: keys,
+    c,
+    jp_sys: daily.jp_sys ? keys.map(k => avgArr(daily.jp_sys, buckets.get(k))) : null,
+    jp_area: daily.jp_area ? keys.map(k => avgArr(daily.jp_area, buckets.get(k))) : null,
+  };
+}
+
+function orderForStacking(cols) {
+  const negReal = new Set(STATE.meta.neg_real_cols);
+  const negCtrl = new Set(STATE.meta.neg_ctrl_cols);
+  const pos = cols.filter(c => c !== '需要' && !negReal.has(c) && !negCtrl.has(c)).reverse();
+  const nr = cols.filter(c => negReal.has(c));
+  const nc = cols.filter(c => negCtrl.has(c));
+  return [...pos, ...nr, ...nc];
+}
+
+function showMsg(elId, text, isWarn = false) {
+  const el = $(elId);
+  if (!text) { el.classList.add('hidden'); return; }
+  el.textContent = text;
+  el.classList.toggle('warn', isWarn);
+  el.classList.remove('hidden');
+}
+
+function daysDiff(a, b) {
+  return Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000);
+}
+
+function addDays(dateStr, delta) {
+  const dt = new Date(dateStr + 'T00:00:00Z');
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  return dt.toISOString().slice(0, 10);
+}
+
+async function renderStack() {
+  const area = $('st-area').value;
+  let fromDate = $('st-from').value;
+  let toDate = $('st-to').value;
+  let grain = $('st-grain').value;
+  const showJepx = $('st-jepx').checked;
+  const jepxType = $('st-jepx-type').value;
+
+  if (!fromDate || !toDate || fromDate > toDate) {
+    showMsg('st-msg', '開始日は終了日以前の日付を指定してください。', true);
+    return;
+  }
+
+  let data;
+  try {
+    if (grain === '30min') {
+      const span = daysDiff(fromDate, toDate);
+      if (span > 95) {
+        showMsg('st-msg', `30分値表示は動作軽量化のため最大95日までに制限しています（現在 ${span} 日間）。日次または90日以内の期間を指定してください。`, true);
+        return;
+      }
+      showMsg('st-msg', '30分値データを読み込み中...');
+      data = await load30MinRange(area, fromDate, toDate);
+      showMsg('st-msg', '');
+    } else {
+      showMsg('st-msg', '');
+      const daily = await loadDaily(area);
+      data = aggregateDaily(daily, fromDate, toDate, grain);
+    }
+  } catch (e) {
+    showMsg('st-msg', `データ読み込みエラー: ${e.message}`, true);
+    return;
+  }
+
+  if (!data.x.length) {
+    showMsg('st-msg', '指定期間のデータがありません。', true);
+    return;
+  }
+
+  STATE.lastStackRows = { area, grain, data };
+
+  const availableCols = STATE.meta.cols_order.filter(c =>
+    data.c[c] && data.c[c].some(v => v !== null && v !== undefined)
+  );
+  const stackCols = orderForStacking(availableCols);
+  const negSet = new Set([...STATE.meta.neg_real_cols, ...STATE.meta.neg_ctrl_cols]);
+  const colors = STATE.meta.stack_colors;
+
+  const traces = [];
+  for (const c of stackCols) {
+    const isNeg = negSet.has(c);
+    traces.push({
+      x: data.x,
+      y: data.c[c],
+      name: c,
+      type: 'scatter',
+      mode: 'lines',
+      stackgroup: isNeg ? 'neg' : 'pos',
+      line: { width: 0.6, color: colors[c] || '#888' },
+      fillcolor: colors[c] || '#888',
+      hovertemplate: '%{y:,.0f} MW',
+    });
+  }
+
+  if (data.c['需要']) {
+    traces.push({
+      x: data.x,
+      y: data.c['需要'],
+      name: '需要',
+      type: 'scatter',
+      mode: 'lines',
+      line: { color: '#ffffff', width: 2 },
+      hovertemplate: '%{y:,.0f} MW',
+    });
+  }
+
+  const jpSeries = (jepxType === 'area' && data.jp_area) ? data.jp_area : data.jp_sys;
+  const jpLabel = (jepxType === 'area' && data.jp_area) ? 'JEPXエリアP (円/kWh)' : 'JEPXシステムP (円/kWh)';
+  const useJepx = showJepx && jpSeries && jpSeries.some(v => v !== null);
+  if (useJepx) {
+    traces.push({
+      x: data.x,
+      y: jpSeries,
+      name: jpLabel,
+      type: 'scatter',
+      mode: 'lines',
+      yaxis: 'y2',
+      line: { color: '#ff4d94', width: 1.8, dash: 'dot' },
+      hovertemplate: '%{y:.2f} 円/kWh',
+    });
+  }
+
+  const areaName = STATE.meta.areas[area].name;
+  const layout = {
+    template: 'plotly_dark',
+    paper_bgcolor: '#151926',
+    plot_bgcolor: '#0f1320',
+    font: { color: '#e6ebf5' },
+    title: `${areaName} 電源構成（${fromDate} 〜 ${toDate} / ${grain}）`,
+    hovermode: 'x unified',
+    margin: { t: 54, b: 46, l: 64, r: useJepx ? 64 : 20 },
+    yaxis: { title: 'MW（平均）', gridcolor: '#252c40', zerolinecolor: '#555' },
+    xaxis: { gridcolor: '#252c40' },
+    legend: { orientation: 'h', y: -0.18 },
+  };
+  if (useJepx) {
+    layout.yaxis2 = {
+      title: '円/kWh',
+      overlaying: 'y',
+      side: 'right',
+      showgrid: false,
+    };
+  }
+  Plotly.newPlot('st-chart', traces, layout, { responsive: true });
+
+  // KPI & シェア推移（再エネ比率・出力制御率・原発比率）
+  const n = data.x.length;
+  const reCols = ['太陽光','風力','水力','バイオマス','地熱'].filter(c => data.c[c]);
+  const varReCols = ['太陽光','風力'].filter(c => data.c[c]);
+  const ctrlCols = ['太陽光制御','風力制御'].filter(c => data.c[c]);
+
+  const reShare = [], ctrlRate = [], nucShare = [];
+  let sumDem = 0, cntDem = 0, sumRe = 0, sumVarRe = 0, sumCtrl = 0, sumNuc = 0, sumJp = 0, cntJp = 0;
+
+  for (let i = 0; i < n; i++) {
+    const dem = data.c['需要']?.[i];
+    let re = 0, vre = 0, ctrl = 0;
+    for (const c of reCols) { const v = data.c[c][i]; if (v > 0) re += v; }
+    for (const c of varReCols) { const v = data.c[c][i]; if (v > 0) vre += v; }
+    for (const c of ctrlCols) { const v = data.c[c][i]; if (v !== null && v !== undefined) ctrl += Math.abs(v); }
+    const nuc = Math.max(0, data.c['原子力']?.[i] || 0);
+
+    if (dem > 0) {
+      sumDem += dem; cntDem++;
+      sumRe += re; sumVarRe += vre; sumCtrl += ctrl; sumNuc += nuc;
+      reShare.push(Math.min(100, Math.round((re / dem) * 1000) / 10));
+      nucShare.push(Math.min(100, Math.round((nuc / dem) * 1000) / 10));
+    } else {
+      reShare.push(null); nucShare.push(null);
+    }
+    const denom = vre + ctrl;
+    ctrlRate.push(denom > 0 ? Math.min(100, Math.round((ctrl / denom) * 1000) / 10) : 0);
+
+    if (jpSeries && jpSeries[i] !== null && jpSeries[i] !== undefined) {
+      sumJp += jpSeries[i]; cntJp++;
+    }
+  }
+
+  const avgDem = cntDem ? (sumDem / cntDem) : 0;
+  const hoursPerStep = grain === '30min' ? 0.5 : (grain === 'D' ? 24 : (grain === 'W' ? 168 : 720));
+  const totalGWh = (sumDem * hoursPerStep) / 1000;
+  const kpiRe = sumDem > 0 ? (sumRe / sumDem * 100) : 0;
+  const kpiCtrl = (sumVarRe + sumCtrl) > 0 ? (sumCtrl / (sumVarRe + sumCtrl) * 100) : 0;
+  const kpiNuc = sumDem > 0 ? (sumNuc / sumDem * 100) : 0;
+  const avgJp = cntJp ? (sumJp / cntJp) : null;
+
+  $('st-kpis').innerHTML = `
+    <div class="kpi"><div class="k-label">平均需要</div><div class="k-val">${Math.round(avgDem).toLocaleString()} MW</div><div class="k-sub">データ点数: ${n.toLocaleString()}</div></div>
+    <div class="kpi"><div class="k-label">期間総需要（推計）</div><div class="k-val">${totalGWh.toLocaleString(undefined,{maximumFractionDigits:1})} GWh</div><div class="k-sub">${fromDate} 〜 ${toDate}</div></div>
+    <div class="kpi"><div class="k-label">再エネ比率</div><div class="k-val" style="color:#a8e063">${kpiRe.toFixed(1)}%</div><div class="k-sub">太陽光+風力+水力+バイオ+地熱</div></div>
+    <div class="kpi"><div class="k-label">再エネ出力制御率</div><div class="k-val" style="color:#ffb347">${kpiCtrl.toFixed(2)}%</div><div class="k-sub">制御量 ÷ (太陽光+風力+制御量)</div></div>
+    <div class="kpi"><div class="k-label">原子力比率</div><div class="k-val" style="color:#39ff14">${kpiNuc.toFixed(1)}%</div><div class="k-sub">需要に対する割合</div></div>
+    <div class="kpi"><div class="k-label">JEPX平均価格</div><div class="k-val" style="color:#ff85c0">${avgJp !== null ? avgJp.toFixed(2) + ' 円' : '—'}</div><div class="k-sub">円/kWh（${jepxType === 'area' ? 'エリアP' : 'システムP'}）</div></div>
+  `;
+
+  const shareTraces = [
+    { x: data.x, y: reShare, name: '再エネ比率(%)', type: 'scatter', mode: 'lines', line: { color: '#a8e063', width: 2 } },
+    { x: data.x, y: nucShare, name: '原発比率(%)', type: 'scatter', mode: 'lines', line: { color: '#39ff14', width: 1.8 } },
+    { x: data.x, y: ctrlRate, name: '出力制御率(%)', type: 'scatter', mode: 'lines', line: { color: '#ffb347', width: 1.8 } },
+  ];
+  Plotly.newPlot('st-share-chart', shareTraces, {
+    template: 'plotly_dark',
+    paper_bgcolor: '#151926',
+    plot_bgcolor: '#0f1320',
+    font: { color: '#e6ebf5' },
+    title: `${areaName} 再エネ比率・原発比率・出力制御率の推移`,
+    hovermode: 'x unified',
+    margin: { t: 48, b: 40, l: 64, r: 20 },
+    yaxis: { title: '%', range: [0, 100], gridcolor: '#252c40' },
+    xaxis: { gridcolor: '#252c40' },
+    legend: { orientation: 'h', y: -0.22 },
+  }, { responsive: true });
+}
+
+function downloadStackCsv() {
+  if (!STATE.lastStackRows) return;
+  const { area, grain, data } = STATE.lastStackRows;
+  const cols = STATE.meta.cols_order.filter(c => data.c[c]);
+  const hdr = ['DATETIME', ...cols];
+  if (data.jp_sys) hdr.push('JEPXシステムP(円/kWh)');
+  if (data.jp_area) hdr.push('JEPXエリアP(円/kWh)');
+
+  const lines = [hdr.join(',')];
+  for (let i = 0; i < data.x.length; i++) {
+    const row = [data.x[i]];
+    for (const c of cols) row.push(data.c[c][i] ?? '');
+    if (data.jp_sys) row.push(data.jp_sys[i] ?? '');
+    if (data.jp_area) row.push(data.jp_area[i] ?? '');
+    lines.push(row.join(','));
+  }
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `power_${area}_${grain}_${$('st-from').value}_${$('st-to').value}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+async function renderCompare() {
+  const checked = Array.from(document.querySelectorAll('#cmp-areas input:checked')).map(el => el.value);
+  const col = $('cmp-col').value;
+  const fromDate = $('cmp-from').value;
+  const toDate = $('cmp-to').value;
+  const grain = $('cmp-grain').value;
+
+  if (!checked.length) { showMsg('cmp-msg', '比較するエリアを1つ以上選択してください。', true); return; }
+  if (grain === '30min' && daysDiff(fromDate, toDate) > 95) {
+    showMsg('cmp-msg', '30分値比較は最大95日までにしてください。', true);
+    return;
+  }
+
+  showMsg('cmp-msg', '読み込み中...');
+  const traces = [];
+  for (let i = 0; i < checked.length; i++) {
+    const k = checked[i];
+    const data = grain === '30min'
+      ? await load30MinRange(k, fromDate, toDate)
+      : aggregateDaily(await loadDaily(k), fromDate, toDate, grain);
+    if (!data.c[col]) continue;
+    traces.push({
+      x: data.x,
+      y: data.c[col],
+      name: STATE.meta.areas[k].name,
+      type: 'scatter',
+      mode: 'lines',
+      line: { width: 2, color: COMPARE_PALETTE[i % COMPARE_PALETTE.length] },
+      hovertemplate: '%{y:,.1f} MW',
+    });
+  }
+  showMsg('cmp-msg', '');
+  Plotly.newPlot('cmp-chart', traces, {
+    template: 'plotly_dark',
+    paper_bgcolor: '#151926',
+    plot_bgcolor: '#0f1320',
+    font: { color: '#e6ebf5' },
+    title: `エリア比較：${col}（${fromDate} 〜 ${toDate} / ${grain}）`,
+    hovermode: 'x unified',
+    margin: { t: 54, b: 46, l: 64, r: 20 },
+    yaxis: { title: 'MW', gridcolor: '#252c40' },
+    xaxis: { gridcolor: '#252c40' },
+    legend: { orientation: 'h', y: -0.18 },
+  }, { responsive: true });
+}
+
+async function renderYearly() {
+  const area = $('yr-area').value;
+  const col = $('yr-col').value;
+  const win = Number($('yr-smooth').value);
+  const daily = await loadDaily(area);
+  const vals = daily.c[col];
+  if (!vals) {
+    Plotly.newPlot('yr-chart', [], { template: 'plotly_dark', title: 'このエリアには該当項目のデータがありません' });
+    return;
+  }
+
+  // 移動平均
+  const smoothed = vals.map((_, i) => {
+    if (win <= 1) return vals[i];
+    let s = 0, cnt = 0;
+    for (let j = Math.max(0, i - win + 1); j <= i; j++) {
+      if (vals[j] !== null && vals[j] !== undefined) { s += vals[j]; cnt++; }
+    }
+    return cnt ? Math.round((s / cnt) * 10) / 10 : null;
+  });
+
+  const byYear = new Map();
+  for (let i = 0; i < daily.d.length; i++) {
+    const d = daily.d[i];
+    const yr = d.slice(0, 4);
+    const md = '2024-' + d.slice(5); // 閏年基準で1/1〜12/31に揃える
+    if (!byYear.has(yr)) byYear.set(yr, { x: [], y: [] });
+    byYear.get(yr).x.push(md);
+    byYear.get(yr).y.push(smoothed[i]);
+  }
+
+  const years = Array.from(byYear.keys()).sort();
+  const traces = years.map((yr, idx) => ({
+    x: byYear.get(yr).x,
+    y: byYear.get(yr).y,
+    name: `${yr}年`,
+    type: 'scatter',
+    mode: 'lines',
+    line: {
+      width: idx === years.length - 1 ? 2.8 : 1.5,
+      color: COMPARE_PALETTE[idx % COMPARE_PALETTE.length],
+    },
+    hovertemplate: `${yr}年: %{y:,.0f} MW`,
+  }));
+
+  Plotly.newPlot('yr-chart', traces, {
+    template: 'plotly_dark',
+    paper_bgcolor: '#151926',
+    plot_bgcolor: '#0f1320',
+    font: { color: '#e6ebf5' },
+    title: `${STATE.meta.areas[area].name} 年別推移：${col}（${win > 1 ? win + '日移動平均' : '日次平均'}）`,
+    hovermode: 'x unified',
+    margin: { t: 54, b: 46, l: 64, r: 20 },
+    xaxis: { tickformat: '%m/%d', gridcolor: '#252c40' },
+    yaxis: { title: 'MW', gridcolor: '#252c40' },
+    legend: { orientation: 'h', y: -0.18 },
+  }, { responsive: true });
+}
+
+function renderStatus() {
+  const fs = STATE.meta.fetch_status || {};
+  const ps = fs.power_stats || {};
+  const js = fs.jepx_stats || {};
+  $('status-summary').innerHTML = `
+    <div class="kpi"><div class="k-label">最終自動更新</div><div class="k-val" style="font-size:16px">${fs.updated_at_jst || STATE.meta.built_at_jst}</div><div class="k-sub">毎日 09:00台 JST に自動実行</div></div>
+    <div class="kpi"><div class="k-label">各社CSV 新規/更新</div><div class="k-val" style="color:#39d98a">${ps.new ?? '—'} / ${ps.update ?? '—'}</div><div class="k-sub">スキップ: ${ps.skip ?? '—'}</div></div>
+    <div class="kpi"><div class="k-label">🛡 消失保護発動</div><div class="k-val" style="color:#ffb347">${(ps.protected ?? 0) + (js.protected ?? 0)}</div><div class="k-sub">サイト欠落時に既存データ維持</div></div>
+    <div class="kpi"><div class="k-label">未公開 / エラー</div><div class="k-val" style="color:#ff6b6b">${ps.nodata ?? 0} / ${(ps.error ?? 0) + (js.error ?? 0)}</div><div class="k-sub">公開遅延・一時障害を含む</div></div>
+  `;
+
+  const tbody = $('status-tbody');
+  const eventsMap = fs.area_events || {};
+  const rows = [];
+  for (const [k, info] of Object.entries(STATE.meta.areas)) {
+    if (k === 'national') continue;
+    const evs = eventsMap[k] || [];
+    const evHtml = evs.length ? evs.map(e => {
+      const st = e.status || '';
+      const cls = st.includes('protect') ? 'pill-warn' : (st.includes('error') || st.includes('http_') ? 'pill-err' : 'pill-ok');
+      return `<span class="pill ${cls}">${e.month || ''}:${st}</span>`;
+    }).join(' ') : '<span class="pill pill-ok">正常 / 変更なし</span>';
+
+    rows.push(`
+      <tr>
+        <td><strong>${info.name}</strong></td>
+        <td>${info.first} 〜 ${info.last}</td>
+        <td><code>${info.last_ts}</code></td>
+        <td>${info.rows.toLocaleString()}</td>
+        <td>${evHtml}</td>
+      </tr>
+    `);
+  }
+  if (STATE.meta.jepx) {
+    const j = STATE.meta.jepx;
+    const jevs = (js.events || []).map(e => `<span class="pill pill-ok">FY${e.fy}:${e.status}</span>`).join(' ') || '<span class="pill pill-ok">正常 / 変更なし</span>';
+    rows.push(`
+      <tr>
+        <td><strong>JEPXスポット価格</strong></td>
+        <td>${j.first} 〜 ${j.last}</td>
+        <td><code>${j.last_ts}</code></td>
+        <td>${j.rows.toLocaleString()}</td>
+        <td>${jevs}</td>
+      </tr>
+    `);
+  }
+  tbody.innerHTML = rows.join('');
+}
+
+async function init() {
+  STATE.meta = await fetchJson('data/meta.json');
+  $('hdr-updated').textContent = `最終ビルド: ${STATE.meta.built_at_jst}`;
+
+  const areaEntries = Object.entries(STATE.meta.areas);
+  for (const selId of ['st-area', 'yr-area']) {
+    $(selId).innerHTML = areaEntries.map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+  }
+  $('st-area').value = STATE.meta.areas.national ? 'national' : 'tepco';
+  $('yr-area').value = STATE.meta.areas.tepco ? 'tepco' : areaEntries[0][0];
+
+  const defaultCmp = new Set(['tepco', 'kepco', 'chubu', 'kyushu']);
+  $('cmp-areas').innerHTML = areaEntries
+    .filter(([k]) => k !== 'national')
+    .map(([k, v]) => `<label><input type="checkbox" value="${k}" ${defaultCmp.has(k) ? 'checked' : ''}>${v.name}</label>`)
+    .join('');
+
+  const colOpts = STATE.meta.cols_order.map(c => `<option value="${c}">${c}</option>`).join('');
+  $('cmp-col').innerHTML = colOpts;
+  $('yr-col').innerHTML = colOpts;
+
+  const refArea = STATE.meta.areas[$('st-area').value];
+  const latestDate = refArea.last;
+  const defaultFrom = addDays(latestDate, -30);
+
+  $('st-from').value = defaultFrom;
+  $('st-to').value = latestDate;
+  $('cmp-from').value = addDays(latestDate, -60);
+  $('cmp-to').value = latestDate;
+
+  // タブ切り替え
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const target = btn.dataset.tab;
+      ['stack','compare','yearly','status'].forEach(t => {
+        $(`tab-${t}`).classList.toggle('hidden', t !== target);
+      });
+      if (target === 'compare') renderCompare();
+      if (target === 'yearly') renderYearly();
+      if (target === 'status') renderStatus();
+    });
+  });
+
+  // プリセットボタン
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.preset;
+      const info = STATE.meta.areas[$('st-area').value];
+      $('st-to').value = info.last;
+      if (p === 'all') {
+        $('st-from').value = info.first;
+        if ($('st-grain').value === '30min') $('st-grain').value = 'D';
+      } else {
+        const d = Number(p);
+        $('st-from').value = addDays(info.last, -d);
+        if (d <= 7) $('st-grain').value = '30min';
+        else if (d > 90 && $('st-grain').value === '30min') $('st-grain').value = 'D';
+      }
+      renderStack();
+    });
+  });
+
+  $('st-run').addEventListener('click', renderStack);
+  $('st-area').addEventListener('change', renderStack);
+  $('st-grain').addEventListener('change', renderStack);
+  $('st-jepx').addEventListener('change', renderStack);
+  $('st-jepx-type').addEventListener('change', renderStack);
+  $('st-csv').addEventListener('click', downloadStackCsv);
+
+  $('cmp-run').addEventListener('click', renderCompare);
+  $('yr-run').addEventListener('click', renderYearly);
+  $('yr-area').addEventListener('change', renderYearly);
+  $('yr-col').addEventListener('change', renderYearly);
+  $('yr-smooth').addEventListener('change', renderYearly);
+
+  renderStatus();
+  await renderStack();
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  init().catch(e => {
+    $('hdr-updated').textContent = '初期化エラー: ' + e.message;
+  });
+});
+</script>
+</body>
+</html>
+"""
+
+
+def build_site(out_dir: Path, min_30min_ym: str | None = None) -> dict:
+    out_dir = Path(out_dir)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    data_dir = out_dir / 'data'
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    # 検索エンジン除けファイル
+    (out_dir / 'robots.txt').write_text('User-agent: *\nDisallow: /\n', encoding='utf-8')
+    (out_dir / '.nojekyll').write_text('', encoding='utf-8')
+    (out_dir / 'index.html').write_text(INDEX_HTML, encoding='utf-8')
+
+    print('JEPXデータ読み込み中...', flush=True)
+    jepx_df = core.load_jepx()
+
+    areas_meta = {}
+    nat_frames = []
+
+    for key, name in core.AREA_NAMES.items():
+        print(f'集計・JSON書き出し中: {name} ({key}) ...', flush=True)
+        df = core.get_data(key, use_parquet=True)
+        if df is None or df.empty:
+            print(f'  ⚠ データなし: {key}', flush=True)
+            continue
+        info = _export_area_datasets(key, df, jepx_df, data_dir, min_30min_ym=min_30min_ym)
+        info['name'] = name
+        areas_meta[key] = info
+        if key != 'okinawa':
+            nat_frames.append(df.select_dtypes('number'))
+
+    # 全国合計（沖縄除く）
+    if nat_frames:
+        print('集計・JSON書き出し中: 全国合計（沖縄除く） ...', flush=True)
+        nat_df = pd.concat(nat_frames).groupby(level=0).sum(min_count=1).sort_index()
+        nat_info = _export_area_datasets('national', nat_df, jepx_df, data_dir, min_30min_ym=min_30min_ym)
+        nat_info['name'] = '全国合計（沖縄除く）'
+        # 全国合計を先頭に配置
+        ordered_areas = {'national': nat_info}
+        ordered_areas.update(areas_meta)
+        areas_meta = ordered_areas
+
+    jepx_meta = None
+    if jepx_df is not None and not jepx_df.empty:
+        jepx_meta = {
+            'first': jepx_df.index.min().strftime('%Y-%m-%d'),
+            'last': jepx_df.index.max().strftime('%Y-%m-%d'),
+            'last_ts': jepx_df.index.max().strftime('%Y-%m-%d %H:%M'),
+            'rows': int(len(jepx_df)),
+        }
+
+    fetch_status = None
+    status_file = core.SAVE_DIR / 'fetch_status.json'
+    if status_file.exists():
+        try:
+            fetch_status = json.loads(status_file.read_text(encoding='utf-8'))
+        except Exception:
+            fetch_status = None
+
+    meta = {
+        'built_at_jst': core.now_jst().strftime('%Y-%m-%d %H:%M JST'),
+        'areas': areas_meta,
+        'cols_order': core.COLS_ORDER,
+        'stack_colors': core.STACK_COLORS,
+        'neg_real_cols': core.NEG_REAL_COLS,
+        'neg_ctrl_cols': core.NEG_CTRL_COLS,
+        'jepx': jepx_meta,
+        'fetch_status': fetch_status,
+    }
+    _write_json(data_dir / 'meta.json', meta)
+
+    total_files = sum(1 for _ in out_dir.rglob('*') if _.is_file())
+    total_bytes = sum(p.stat().st_size for p in out_dir.rglob('*') if p.is_file())
+    print(f'✅ 静的サイト生成完了: {out_dir.resolve()} ({total_files}ファイル / {total_bytes / (1024 * 1024):.2f} MB)', flush=True)
+    return {'files': total_files, 'size_mb': round(total_bytes / (1024 * 1024), 2)}
+
+
+def main():
+    ap = argparse.ArgumentParser(description='GitHub Pages向け 静的検索ダッシュボード生成')
+    ap.add_argument('--out', default='site', help='出力ディレクトリ（既定: site）')
+    ap.add_argument('--min-30min-ym', default=None, help='30分値JSONを出力する開始年月 例: 2024-04（省略時は全期間）')
+    args = ap.parse_args()
+    build_site(Path(args.out), min_30min_ym=args.min_30min_ym)
+
+
+if __name__ == '__main__':
+    main()
