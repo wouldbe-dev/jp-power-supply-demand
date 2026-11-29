@@ -848,16 +848,16 @@ async function renderStack() {
   $('st-kpis').innerHTML = `
     <div class="kpi"><div class="k-label">平均需要</div><div class="k-val">${Math.round(avgDem).toLocaleString()} MW</div><div class="k-sub">データ点数: ${n.toLocaleString()}</div></div>
     <div class="kpi"><div class="k-label">期間総需要（推計）</div><div class="k-val">${totalGWh.toLocaleString(undefined,{maximumFractionDigits:1})} GWh</div><div class="k-sub">${fromDate} 〜 ${toDate}</div></div>
-    <div class="kpi"><div class="k-label">再エネ比率</div><div class="k-val" style="color:#a8e063">${kpiRe.toFixed(1)}%</div><div class="k-sub">太陽光+風力+水力+バイオ+地熱</div></div>
-    <div class="kpi"><div class="k-label">再エネ出力制御率</div><div class="k-val" style="color:#ffb347">${kpiCtrl.toFixed(2)}%</div><div class="k-sub">制御量 ÷ (太陽光+風力+制御量)</div></div>
-    <div class="kpi"><div class="k-label">原子力比率</div><div class="k-val" style="color:#39ff14">${kpiNuc.toFixed(1)}%</div><div class="k-sub">需要に対する割合</div></div>
+    <div class="kpi"><div class="k-label">再エネ比率</div><div class="k-val" style="color:#7cb342">${kpiRe.toFixed(1)}%</div><div class="k-sub">太陽光+風力+水力+バイオ+地熱</div></div>
+    <div class="kpi"><div class="k-label">再エネ出力制御率</div><div class="k-val" style="color:#ff8c24">${kpiCtrl.toFixed(2)}%</div><div class="k-sub">制御量 ÷ (太陽光+風力+制御量)</div></div>
+    <div class="kpi"><div class="k-label">原子力比率</div><div class="k-val" style="color:#ffd43b">${kpiNuc.toFixed(1)}%</div><div class="k-sub">需要に対する割合</div></div>
     <div class="kpi"><div class="k-label">JEPX平均価格</div><div class="k-val" style="color:#ff85c0">${avgJp !== null ? avgJp.toFixed(2) + ' 円' : '—'}</div><div class="k-sub">円/kWh（${jepxType === 'area' ? 'エリアP' : 'システムP'}）</div></div>
   `;
 
   const shareTraces = [
-    { x: data.x, y: reShare, name: '再エネ比率(%)', type: 'scatter', mode: 'lines', line: { color: '#a8e063', width: 2 } },
-    { x: data.x, y: nucShare, name: '原発比率(%)', type: 'scatter', mode: 'lines', line: { color: '#39ff14', width: 1.8 } },
-    { x: data.x, y: ctrlRate, name: '出力制御率(%)', type: 'scatter', mode: 'lines', line: { color: '#ffb347', width: 1.8 } },
+    { x: data.x, y: reShare, name: '再エネ比率(%)', type: 'scatter', mode: 'lines', line: { color: '#7cb342', width: 2 } },
+    { x: data.x, y: nucShare, name: '原発比率(%)', type: 'scatter', mode: 'lines', line: { color: '#ffd43b', width: 1.8 } },
+    { x: data.x, y: ctrlRate, name: '出力制御率(%)', type: 'scatter', mode: 'lines', line: { color: '#ff8c24', width: 1.8 } },
   ];
   Plotly.newPlot('st-share-chart', shareTraces, {
     template: 'plotly_dark',
