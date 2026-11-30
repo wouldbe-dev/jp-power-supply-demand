@@ -35,9 +35,28 @@ JEPX_DIR = SAVE_DIR / 'jepx'
 _PCACHE_DIR = SAVE_DIR / '.cache'
 
 DL_HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0',
+    'User-Agent': (
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+        'AppleWebKit/537.36 (KHTML, like Gecko) '
+        'Chrome/131.0.0.0 Safari/537.36'
+    ),
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,text/csv,*/*;q=0.8',
+    'Accept-Language': 'ja,en-US;q=0.9,en;q=0.8',
     'Cache-Control': 'no-cache, no-store, max-age=0',
     'Pragma': 'no-cache',
+}
+
+AREA_REFERERS = {
+    'hepco': 'https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html',
+    'tohoku': 'https://setsuden.nw.tohoku-epco.co.jp/download.html',
+    'tepco': 'https://www.tepco.co.jp/forecast/html/area_data-j.html',
+    'chubu': 'https://powergrid.chuden.co.jp/denkiyoho/eriajukyu_data/',
+    'hokuriku': 'https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html',
+    'kepco': 'https://www.kansai-td.co.jp/denkiyoho/area-performance/',
+    'chugoku': 'https://www.energia.co.jp/nw/jukyuu/eria_jukyu.html',
+    'shikoku': 'https://www.yonden.co.jp/nw/supply_demand/index.html',
+    'kyushu': 'https://www.kyuden.co.jp/td_area_jukyu/jukyu.html',
+    'okinawa': 'https://www.okiden.co.jp/business-support/service/supply-and-demand/',
 }
 
 AREA_NAMES = {
@@ -201,15 +220,15 @@ def area_url(key, y, m):
         else:
             return (f'https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_{fy(y,m)}_tohoku_{fq(m)}Q.csv', 'csv', 'shift_jis', f'FY{fy(y,m)}_Q{fq(m)}')
     elif key == 'tepco':
-        if (y, m) >= (2024, 2):
+        if (y, m) >= (2024, 1):
             return (f'https://www.tepco.co.jp/forecast/html/images/eria_jukyu_{y}{m:02d}_03.csv', 'csv', 'utf-8', f'{y}{m:02d}')
         else:
             return (f'https://www.tepco.co.jp/forecast/html/images/area-{y}.csv', 'csv', 'utf-8', f'CAL{y}')
     elif key == 'chubu':
         if (y, m) >= (2024, 4):
-            return (f'https://powergrid.chuden.co.jp/denki_yoho_content_data/eria_jukyu_{fy(y,m)}.zip', 'zip', 'utf-8', f'FY{fy(y,m)}')
+            return (f'https://powergrid.chuden.co.jp/denki_yoho_content_data/eria_jukyu_{fy(y,m)}.zip', 'zip', 'cp932', f'FY{fy(y,m)}')
         else:
-            return (f'https://powergrid.chuden.co.jp/denki_yoho_content_data/{fy(y,m)}_areabalance_current_term.csv', 'csv', 'utf-8', f'FY{fy(y,m)}')
+            return (f'https://powergrid.chuden.co.jp/denki_yoho_content_data/{fy(y,m)}_areabalance_current_term.csv', 'csv', 'cp932', f'FY{fy(y,m)}')
     elif key == 'hokuriku':
         if (y, m) >= (2024, 4):
             return (f'https://www.rikuden.co.jp/nw/denki-yoho/csv/eria_jukyu_{y}{m:02d}_05.csv', 'csv', 'utf-8', f'{y}{m:02d}')
@@ -283,17 +302,19 @@ def _request_with_retry(
     timeout: int = 45,
     max_retries: int = 3,
     retry_404: bool = False,
+    session: requests.Session | None = None,
 ) -> requests.Response:
     """指数バックオフ付きHTTPリクエスト。
     サイト側のファイル差し替え中（一瞬の404）や一時障害（5xx/タイムアウト）に耐える。
     """
+    client = session or requests
     last_exc = None
     for attempt in range(max_retries):
         try:
             if method == 'POST':
-                r = requests.post(url, headers=headers, data=data, timeout=timeout)
+                r = client.post(url, headers=headers, data=data, timeout=timeout)
             else:
-                r = requests.get(url, headers=headers, timeout=timeout)
+                r = client.get(url, headers=headers, timeout=timeout)
 
             if r.status_code == 404:
                 if retry_404 and attempt == 0:
@@ -328,9 +349,19 @@ def _request_with_retry(
     raise RuntimeError('リクエスト失敗')
 
 
-def _fetch_zip_csv(url: str, enc: str | None, *, retry_404: bool = False) -> str:
+def _fetch_zip_csv(
+    url: str,
+    enc: str | None,
+    *,
+    retry_404: bool = False,
+    headers=None,
+    session: requests.Session | None = None,
+) -> str:
     re_d = re.compile(r'^\s*"?\d{4}[/\-]')
-    r = _request_with_retry('GET', url, headers=DL_HEADERS, timeout=60, retry_404=retry_404)
+    r = _request_with_retry(
+        'GET', url, headers=headers or DL_HEADERS, timeout=60,
+        retry_404=retry_404, session=session,
+    )
     with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
         names = sorted(n for n in zf.namelist() if n.lower().endswith('.csv'))
         if not names:
@@ -771,7 +802,56 @@ def run_download(
     area_events: dict[str, list[dict]] = {k: [] for k in target_areas}
     fetched_this_run: set[tuple[str, str]] = set()
     retry_queue: list[tuple[int, int, str]] = []
+    sessions: dict[str, requests.Session] = {}
     job = 0
+
+    def _get_session(key: str) -> tuple[requests.Session, dict]:
+        if key not in sessions:
+            s = requests.Session()
+            s.headers.update(DL_HEADERS)
+            ref = AREA_REFERERS.get(key)
+            if ref:
+                s.headers['Referer'] = ref
+            # Imperva等のWAFがある社は一覧ページを1回だけ訪れて通常Cookieを受け取る
+            if key == 'okinawa' and ref:
+                try:
+                    s.get(ref, timeout=20)
+                except Exception:
+                    pass
+            sessions[key] = s
+        hdrs = dict(DL_HEADERS)
+        if AREA_REFERERS.get(key):
+            hdrs['Referer'] = AREA_REFERERS[key]
+        return sessions[key], hdrs
+
+    def _fetch_chubu_recent_monthly(y: int, m: int, label: str, is_retry: bool = False):
+        """中部電力の最新月（年度ZIPに未収録の当月・先月）は単独CSVで公開されるため別途取得する。"""
+        d = save_dir / f'{y}-{m:02d}'
+        d.mkdir(exist_ok=True)
+        outpath = d / f'chubu_{y}{m:02d}.csv'
+        already = outpath.exists() and outpath.stat().st_size > 100
+        m_url = f'https://powergrid.chuden.co.jp/denki_yoho_content_data/eria_jukyu_{y}{m:02d}_04.csv?_ts={int(time.time())}'
+        sess, hdrs = _get_session('chubu')
+        try:
+            r = _request_with_retry('GET', m_url, headers=hdrs, timeout=45, retry_404=False, session=sess)
+            text = _decode(r.content, 'cp932')
+            if not _is_valid_csv(text):
+                raise ValueError('データなし/HTML応答')
+            existing_text = outpath.read_text(encoding='utf-8-sig', errors='replace') if already else None
+            merged_text, st, detail = merge_power_csv(existing_text, text)
+            _apply_merge_result(outpath, merged_text, st, detail, f'{label}(月次)', 'chubu', f'{y}-{m:02d}', is_retry)
+        except requests.HTTPError as e:
+            code = e.response.status_code if e.response is not None else 0
+            if code == 404:
+                # 過去確定月は年度ZIP側へ統合されるため404は正常
+                return
+            log(f'{label}(月次) ❌ HTTP {code}')
+            stats['error'] += 1
+            area_events['chubu'].append({'month': f'{y}-{m:02d}', 'status': f'http_{code}'})
+        except Exception as e:
+            log(f'{label}(月次) ❌ {str(e)[:100]}')
+            stats['error'] += 1
+            area_events['chubu'].append({'month': f'{y}-{m:02d}', 'status': 'error', 'detail': str(e)[:100]})
 
     def _process_one(y: int, m: int, key: str, label: str, is_recent: bool, is_retry: bool = False):
         try:
@@ -794,6 +874,10 @@ def run_download(
 
         already = outpath.exists() and outpath.stat().st_size > 100
 
+        # 中部電力は年度ZIPのほかに最新月の単独CSVも存在するため、直近月なら月次CSVも確認する
+        if key == 'chubu' and (y, m) >= (2024, 4) and is_recent:
+            _fetch_chubu_recent_monthly(y, m, label, is_retry=is_retry)
+
         if not is_retry and cache_key in fetched_this_run:
             stats['skip'] += 1
             return
@@ -809,7 +893,8 @@ def run_download(
                     need_incomplete_check = True
 
         if already and not force and not is_recent and not need_incomplete_check:
-            fetched_this_run.add(cache_key)
+            # NOTE: ここで fetched_this_run に追加すると、中部電力のような年度ファイルが
+            # 後半の is_recent 月に来たときにもスキップされてしまうため追加しない。
             stats['skip'] += 1
             return
 
@@ -823,16 +908,17 @@ def run_download(
             sep = '&' if '?' in url else '?'
             req_url = f'{url}{sep}_ts={int(time.time())}'
 
+        sess, hdrs = _get_session(key)
         try:
             if ext == 'zip':
-                text = _fetch_zip_csv(req_url, enc, retry_404=already or is_recent)
+                text = _fetch_zip_csv(req_url, enc, retry_404=already or is_recent, headers=hdrs, session=sess)
                 if not _is_valid_csv(text):
                     raise ValueError('データなし/HTML応答')
                 existing_text = outpath.read_text(encoding='utf-8-sig', errors='replace') if already else None
                 merged_text, st, detail = merge_power_csv(existing_text, text)
                 _apply_merge_result(outpath, merged_text, st, detail, label, key, f'{y}-{m:02d}', is_retry)
             elif ext in ('xlsx', 'xls'):
-                r = _request_with_retry('GET', req_url, headers=DL_HEADERS, timeout=45, retry_404=already)
+                r = _request_with_retry('GET', req_url, headers=hdrs, timeout=45, retry_404=already, session=sess)
                 raw = r.content
                 if len(raw) < 200 or b'<html' in raw[:300].lower():
                     raise ValueError('不正なExcelレスポンス')
@@ -845,7 +931,7 @@ def run_download(
                     stats['update' if already else 'new'] += 1
                     area_events[key].append({'month': f'{y}-{m:02d}', 'status': 'updated' if already else 'new'})
             else:
-                r = _request_with_retry('GET', req_url, headers=DL_HEADERS, timeout=45, retry_404=already or is_recent)
+                r = _request_with_retry('GET', req_url, headers=hdrs, timeout=45, retry_404=already or is_recent, session=sess)
                 text = _decode(r.content, enc)
                 if not _is_valid_csv(text):
                     raise ValueError('データなし/HTML応答')
@@ -856,6 +942,21 @@ def run_download(
             fetched_this_run.add(cache_key)
         except requests.HTTPError as e:
             code = e.response.status_code if e.response is not None else 0
+            # 東北電力: 確定月次CSVが404のとき、リアルタイム速報ZIPへ自動フォールバック
+            if code == 404 and key == 'tohoku' and (y, m) >= (2024, 2) and (is_recent or need_incomplete_check):
+                rt_url = f'https://setsuden.nw.tohoku-epco.co.jp/get_realtime_jukyu.php?year={y}&month={m}&_ts={int(time.time())}'
+                try:
+                    rt_text = _fetch_zip_csv(rt_url, 'cp932', retry_404=False, headers=hdrs, session=sess)
+                    if _is_valid_csv(rt_text):
+                        existing_text = outpath.read_text(encoding='utf-8-sig', errors='replace') if already else None
+                        merged_text, st, detail = merge_power_csv(existing_text, rt_text)
+                        _apply_merge_result(outpath, merged_text, st, detail, f'{label}(速報ZIP)', key, f'{y}-{m:02d}', is_retry)
+                        fetched_this_run.add(cache_key)
+                        time.sleep(0.8)
+                        return
+                except Exception as rt_e:
+                    log(f'{label}(速報ZIP) － 取得不可: {str(rt_e)[:80]}')
+
             if code == 404:
                 note = '（既存データ保護）' if already else ''
                 log(f'{label} － 404(未公開/非公開){note}')
@@ -1108,7 +1209,7 @@ def _read_xls(p: Path):
 
 def _is_new(stem: str) -> bool:
     key = stem.split('_')[0]
-    new_ym = {'tepco': (2024, 2), 'kepco': (2024, 3), 'shikoku': (2024, 3)}.get(key, (2024, 4))
+    new_ym = {'tepco': (2024, 1), 'kepco': (2024, 3), 'shikoku': (2024, 3)}.get(key, (2024, 4))
     m = re.search(r'_(\d{4})(\d{2})$', stem)
     if m:
         return (int(m.group(1)), int(m.group(2))) >= new_ym

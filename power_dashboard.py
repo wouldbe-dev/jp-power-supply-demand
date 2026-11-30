@@ -333,7 +333,7 @@ def _read_xls(p):
 
 def _is_new(stem):
     key = stem.split('_')[0]
-    new_ym = {'tepco':(2024,2),'kepco':(2024,3),'shikoku':(2024,3)}.get(key,(2024,4))
+    new_ym = {'tepco':(2024,1),'kepco':(2024,3),'shikoku':(2024,3)}.get(key,(2024,4))
     m = _re.search(r'_(\d{4})(\d{2})$', stem)
     if m: return (int(m.group(1)),int(m.group(2))) >= new_ym
     m = _re.search(r'_FY(\d{4})', stem)
