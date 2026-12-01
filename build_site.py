@@ -769,6 +769,18 @@ async function renderStack() {
   const jpLabel = (jepxType === 'area' && data.jp_area) ? 'JEPXエリアP (円/kWh)' : 'JEPXシステムP (円/kWh)';
   const useJepx = showJepx && jpSeries && jpSeries.some(v => v !== null);
   if (useJepx) {
+    // どの面グラフ（赤・オレンジ・黄・青・緑）の上でも視認できるよう黒縁取り＋ネオンシアン実線にする
+    traces.push({
+      x: data.x,
+      y: jpSeries,
+      name: jpLabel + ' (outline)',
+      type: 'scatter',
+      mode: 'lines',
+      yaxis: 'y2',
+      showlegend: false,
+      hoverinfo: 'skip',
+      line: { color: 'rgba(11, 13, 20, 0.85)', width: 5.5 },
+    });
     traces.push({
       x: data.x,
       y: jpSeries,
@@ -776,7 +788,7 @@ async function renderStack() {
       type: 'scatter',
       mode: 'lines',
       yaxis: 'y2',
-      line: { color: '#ff4d94', width: 1.8, dash: 'dot' },
+      line: { color: '#00f5ff', width: 2.6 },
       hovertemplate: '%{y:.2f} 円/kWh',
     });
   }
@@ -800,6 +812,8 @@ async function renderStack() {
       overlaying: 'y',
       side: 'right',
       showgrid: false,
+      color: '#00f5ff',
+      tickfont: { color: '#00f5ff' },
     };
   }
   Plotly.newPlot('st-chart', traces, layout, { responsive: true });
@@ -851,7 +865,7 @@ async function renderStack() {
     <div class="kpi"><div class="k-label">再エネ比率</div><div class="k-val" style="color:#7cb342">${kpiRe.toFixed(1)}%</div><div class="k-sub">太陽光+風力+水力+バイオ+地熱</div></div>
     <div class="kpi"><div class="k-label">再エネ出力制御率</div><div class="k-val" style="color:#ff8c24">${kpiCtrl.toFixed(2)}%</div><div class="k-sub">制御量 ÷ (太陽光+風力+制御量)</div></div>
     <div class="kpi"><div class="k-label">原子力比率</div><div class="k-val" style="color:#ffd43b">${kpiNuc.toFixed(1)}%</div><div class="k-sub">需要に対する割合</div></div>
-    <div class="kpi"><div class="k-label">JEPX平均価格</div><div class="k-val" style="color:#ff85c0">${avgJp !== null ? avgJp.toFixed(2) + ' 円' : '—'}</div><div class="k-sub">円/kWh（${jepxType === 'area' ? 'エリアP' : 'システムP'}）</div></div>
+    <div class="kpi"><div class="k-label">JEPX平均価格</div><div class="k-val" style="color:#00f5ff">${avgJp !== null ? avgJp.toFixed(2) + ' 円' : '—'}</div><div class="k-sub">円/kWh（${jepxType === 'area' ? 'エリアP' : 'システムP'}）</div></div>
   `;
 
   const shareTraces = [

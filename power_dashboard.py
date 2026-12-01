@@ -1330,8 +1330,8 @@ def update_graphs(n, tab, area, areas_multi, fr_y, fr_m, fr_d, to_y, to_m, to_d,
                 if has_jepx:
                     fig_main.update_layout(
                         yaxis2=dict(title='円/kWh', overlaying='y', side='right',
-                                    showgrid=False, color='#ff9f43',
-                                    tickfont=dict(color='#ff9f43')),
+                                    showgrid=False, color='#00f5ff',
+                                    tickfont=dict(color='#00f5ff')),
                     )
         else:
             # 30分・1時間: 折れ線グラフ（SIGNED列はそのまま正負表示）
@@ -1735,8 +1735,8 @@ def update_graphs(n, tab, area, areas_multi, fr_y, fr_m, fr_d, to_y, to_m, to_d,
             if has_jepx:
                 fig_main.update_layout(
                     yaxis2=dict(title='円/kWh', overlaying='y', side='right',
-                                showgrid=False, color='#ff9f43',
-                                tickfont=dict(color='#ff9f43')),
+                                showgrid=False, color='#00f5ff',
+                                tickfont=dict(color='#00f5ff')),
                 )
         fig_sub1.update_layout(**dark_layout, barmode='group', title=f'月次平均: {col}', yaxis_title='MW')
         fig_sub2.update_layout(**dark_layout, barmode='group', title=f'年別平均: {col}', yaxis_title='MW')
@@ -1764,10 +1764,20 @@ def add_jepx_overlay(fig, from_dt, to_dt, area_key, price_type, secondary_y=Fals
     s = df_j[col].dropna()
     if s.empty:
         return False
+    # 面グラフの上でもはっきり見えるよう黒縁取り＋ネオンシアン実線で描画
+    fig.add_trace(go.Scatter(
+        x=s.index, y=s.values,
+        name=label + ' (outline)',
+        line=dict(color='rgba(11,13,20,0.85)', width=5.5),
+        mode='lines',
+        yaxis='y2',
+        showlegend=False,
+        hoverinfo='skip',
+    ))
     fig.add_trace(go.Scatter(
         x=s.index, y=s.values,
         name=label,
-        line=dict(color='#ff9f43', width=1.5),
+        line=dict(color='#00f5ff', width=2.4),
         mode='lines', opacity=0.9,
         yaxis='y2',
     ))
