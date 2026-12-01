@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-01 09:55:25 JST",
-  "elapsed_sec": 97.9,
+  "updated_at_jst": "2026-12-01 10:34:29 JST",
+  "elapsed_sec": 103.8,
   "power_stats": {
     "new": 0,
     "update": 8,
@@ -11,11 +11,22 @@
   },
   "jepx_stats": {
     "new": 0,
-    "update": 0,
+    "update": 1,
     "protected": 0,
-    "skip": 15,
+    "skip": 14,
     "error": 0,
-    "events": []
+    "events": [
+      {
+        "fy": 2026,
+        "status": "updated",
+        "existing_valid": 11760,
+        "new_valid": 11808,
+        "merged_total": 11808,
+        "added": 48,
+        "updated": 0,
+        "preserved": 0
+      }
+    ]
   },
   "area_events": {
     "hepco": [
@@ -29,11 +40,11 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 16,
-        "new_valid": 19,
+        "existing_valid": 19,
+        "new_valid": 20,
         "merged_total": 48,
         "added": 0,
-        "updated": 3,
+        "updated": 1,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
@@ -43,10 +54,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 17,
-        "new_valid": 19,
-        "merged_total": 19,
-        "added": 2,
+        "existing_valid": 19,
+        "new_valid": 20,
+        "merged_total": 20,
+        "added": 1,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -57,10 +68,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 16,
-        "new_valid": 18,
-        "merged_total": 18,
-        "added": 2,
+        "existing_valid": 18,
+        "new_valid": 19,
+        "merged_total": 19,
+        "added": 1,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -71,11 +82,11 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 16,
-        "new_valid": 19,
+        "existing_valid": 19,
+        "new_valid": 20,
         "merged_total": 1488,
         "added": 0,
-        "updated": 3,
+        "updated": 1,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
@@ -85,9 +96,9 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 16,
-        "new_valid": 18,
-        "merged_total": 18,
+        "existing_valid": 18,
+        "new_valid": 20,
+        "merged_total": 20,
         "added": 2,
         "updated": 0,
         "preserved": 0,
@@ -99,10 +110,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 17,
-        "new_valid": 19,
-        "merged_total": 19,
-        "added": 2,
+        "existing_valid": 19,
+        "new_valid": 20,
+        "merged_total": 20,
+        "added": 1,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -113,10 +124,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 17,
-        "new_valid": 19,
-        "merged_total": 19,
-        "added": 2,
+        "existing_valid": 19,
+        "new_valid": 20,
+        "merged_total": 20,
+        "added": 1,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -127,10 +138,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 17,
-        "new_valid": 19,
-        "merged_total": 19,
-        "added": 2,
+        "existing_valid": 19,
+        "new_valid": 20,
+        "merged_total": 20,
+        "added": 1,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -154,50 +165,50 @@
     "tohoku": {
       "name": "東北電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 09:00",
-      "rows": 184146
+      "last_date": "2026-12-01 09:30",
+      "rows": 184147
     },
     "tepco": {
       "name": "東京電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 09:00",
-      "rows": 187027
+      "last_date": "2026-12-01 09:30",
+      "rows": 187028
     },
     "chubu": {
       "name": "中部電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 08:30",
-      "rows": 187025
+      "last_date": "2026-12-01 09:00",
+      "rows": 187026
     },
     "hokuriku": {
       "name": "北陸電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 09:00",
-      "rows": 187026
+      "last_date": "2026-12-01 09:30",
+      "rows": 187027
     },
     "kepco": {
       "name": "関西電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 08:30",
-      "rows": 187025
+      "last_date": "2026-12-01 09:30",
+      "rows": 187027
     },
     "chugoku": {
       "name": "中国電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 09:00",
-      "rows": 187026
+      "last_date": "2026-12-01 09:30",
+      "rows": 187027
     },
     "shikoku": {
       "name": "四国電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 09:00",
-      "rows": 187026
+      "last_date": "2026-12-01 09:30",
+      "rows": 187027
     },
     "kyushu": {
       "name": "九州電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 09:00",
-      "rows": 187026
+      "last_date": "2026-12-01 09:30",
+      "rows": 187027
     },
     "okinawa": {
       "name": "沖縄電力",
@@ -208,8 +219,8 @@
     "jepx": {
       "name": "JEPXスポット価格",
       "first_date": "2005-04-02",
-      "last_date": "2026-12-01 23:30",
-      "rows": 379200
+      "last_date": "2026-12-02 23:30",
+      "rows": 379248
     }
   }
 }
