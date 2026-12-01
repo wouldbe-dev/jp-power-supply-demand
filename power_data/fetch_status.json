@@ -1,32 +1,21 @@
 {
-  "updated_at_jst": "2026-12-01 08:45:23 JST",
-  "elapsed_sec": 159.2,
+  "updated_at_jst": "2026-12-01 09:55:25 JST",
+  "elapsed_sec": 97.9,
   "power_stats": {
-    "new": 5,
-    "update": 5,
+    "new": 0,
+    "update": 8,
     "protected": 0,
-    "skip": 1277,
+    "skip": 1154,
     "nodata": 1,
-    "error": 8
+    "error": 0
   },
   "jepx_stats": {
     "new": 0,
-    "update": 1,
+    "update": 0,
     "protected": 0,
-    "skip": 14,
+    "skip": 15,
     "error": 0,
-    "events": [
-      {
-        "fy": 2026,
-        "status": "updated",
-        "existing_valid": 11712,
-        "new_valid": 11760,
-        "merged_total": 11760,
-        "added": 48,
-        "updated": 0,
-        "preserved": 0
-      }
-    ]
+    "events": []
   },
   "area_events": {
     "hepco": [
@@ -36,156 +25,122 @@
         "preserved_local": false
       }
     ],
-    "tohoku": [],
-    "tepco": [],
-    "chubu": [],
-    "hokuriku": [
+    "tohoku": [
       {
-        "month": "2026-11",
+        "month": "2026-12",
         "status": "updated",
-        "existing_valid": 1411,
-        "new_valid": 1440,
-        "merged_total": 1440,
+        "existing_valid": 16,
+        "new_valid": 19,
+        "merged_total": 48,
         "added": 0,
-        "updated": 48,
+        "updated": 3,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
-      },
+      }
+    ],
+    "tepco": [
       {
         "month": "2026-12",
-        "status": "new",
-        "new_valid": 16,
-        "existing_valid": 0,
-        "added": 1488,
+        "status": "updated",
+        "existing_valid": 17,
+        "new_valid": 19,
+        "merged_total": 19,
+        "added": 2,
         "updated": 0,
-        "preserved": 0
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
+    "chubu": [
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 16,
+        "new_valid": 18,
+        "merged_total": 18,
+        "added": 2,
+        "updated": 0,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
+    "hokuriku": [
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 16,
+        "new_valid": 19,
+        "merged_total": 1488,
+        "added": 0,
+        "updated": 3,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
       }
     ],
     "kepco": [
       {
-        "month": "2026-11",
+        "month": "2026-12",
         "status": "updated",
-        "existing_valid": 1411,
-        "new_valid": 1440,
-        "merged_total": 1440,
-        "added": 29,
+        "existing_valid": 16,
+        "new_valid": 18,
+        "merged_total": 18,
+        "added": 2,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
-      },
-      {
-        "month": "2026-12",
-        "status": "new",
-        "new_valid": 16,
-        "existing_valid": 0,
-        "added": 16,
-        "updated": 0,
-        "preserved": 0
       }
     ],
     "chugoku": [
       {
-        "month": "2026-11",
+        "month": "2026-12",
         "status": "updated",
-        "existing_valid": 1412,
-        "new_valid": 1440,
-        "merged_total": 1440,
-        "added": 28,
-        "updated": 20,
+        "existing_valid": 17,
+        "new_valid": 19,
+        "merged_total": 19,
+        "added": 2,
+        "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
-      },
-      {
-        "month": "2026-12",
-        "status": "new",
-        "new_valid": 17,
-        "existing_valid": 0,
-        "added": 17,
-        "updated": 0,
-        "preserved": 0
       }
     ],
     "shikoku": [
       {
-        "month": "2026-11",
+        "month": "2026-12",
         "status": "updated",
-        "existing_valid": 1411,
-        "new_valid": 1440,
-        "merged_total": 1440,
-        "added": 29,
-        "updated": 10,
+        "existing_valid": 17,
+        "new_valid": 19,
+        "merged_total": 19,
+        "added": 2,
+        "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
-      },
-      {
-        "month": "2026-12",
-        "status": "new",
-        "new_valid": 17,
-        "existing_valid": 0,
-        "added": 17,
-        "updated": 0,
-        "preserved": 0
       }
     ],
     "kyushu": [
       {
-        "month": "2026-11",
+        "month": "2026-12",
         "status": "updated",
-        "existing_valid": 1411,
-        "new_valid": 1440,
-        "merged_total": 1440,
-        "added": 29,
+        "existing_valid": 17,
+        "new_valid": 19,
+        "merged_total": 19,
+        "added": 2,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
-      },
-      {
-        "month": "2026-12",
-        "status": "new",
-        "new_valid": 17,
-        "existing_valid": 0,
-        "added": 17,
-        "updated": 0,
-        "preserved": 0
       }
     ],
     "okinawa": [
       {
-        "month": "2026-09",
-        "status": "http_403"
-      },
-      {
-        "month": "2026-10",
-        "status": "http_403"
-      },
-      {
-        "month": "2026-11",
-        "status": "http_403"
-      },
-      {
-        "month": "2026-12",
-        "status": "http_403"
-      },
-      {
-        "month": "2026-09",
-        "status": "http_403"
-      },
-      {
-        "month": "2026-10",
-        "status": "http_403"
-      },
-      {
-        "month": "2026-11",
-        "status": "http_403"
-      },
-      {
-        "month": "2026-12",
-        "status": "http_403"
+        "month": "",
+        "status": "local_only"
       }
     ]
   },
@@ -199,50 +154,50 @@
     "tohoku": {
       "name": "東北電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 07:30",
-      "rows": 184143
+      "last_date": "2026-12-01 09:00",
+      "rows": 184146
     },
     "tepco": {
       "name": "東京電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 08:00",
-      "rows": 187025
+      "last_date": "2026-12-01 09:00",
+      "rows": 187027
     },
     "chubu": {
       "name": "中部電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 07:30",
-      "rows": 187023
+      "last_date": "2026-12-01 08:30",
+      "rows": 187025
     },
     "hokuriku": {
       "name": "北陸電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 07:30",
-      "rows": 187023
+      "last_date": "2026-12-01 09:00",
+      "rows": 187026
     },
     "kepco": {
       "name": "関西電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 07:30",
-      "rows": 187023
+      "last_date": "2026-12-01 08:30",
+      "rows": 187025
     },
     "chugoku": {
       "name": "中国電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 08:00",
-      "rows": 187024
+      "last_date": "2026-12-01 09:00",
+      "rows": 187026
     },
     "shikoku": {
       "name": "四国電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 08:00",
-      "rows": 187024
+      "last_date": "2026-12-01 09:00",
+      "rows": 187026
     },
     "kyushu": {
       "name": "九州電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-01 08:00",
-      "rows": 187024
+      "last_date": "2026-12-01 09:00",
+      "rows": 187026
     },
     "okinawa": {
       "name": "沖縄電力",
