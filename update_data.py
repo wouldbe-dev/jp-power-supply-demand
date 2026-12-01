@@ -113,6 +113,7 @@ def _write_step_summary(status_doc: dict) -> None:
 def main():
     ap = argparse.ArgumentParser(description='各社電力需給CSV & JEPXスポット価格 日次自動取得')
     ap.add_argument('--areas', nargs='*', default=list(core.AREA_NAMES.keys()))
+    ap.add_argument('--exclude-areas', nargs='*', default=[], help='自動取得から除外するエリア 例: okinawa')
     ap.add_argument('--recent-months', type=int, default=4, help='毎回再チェックする直近月数（既定4）')
     ap.add_argument('--force', action='store_true', help='全期間のファイルを強制再チェック')
     ap.add_argument('--no-jepx', action='store_true', help='JEPX取得をスキップ')
@@ -120,30 +121,40 @@ def main():
     ap.add_argument('--status-only', action='store_true', help='ダウンロードを行わずstatus.jsonのみ再生成')
     args = ap.parse_args()
 
+    exclude_set = set(args.exclude_areas or [])
+    fetch_areas = [k for k in args.areas if k not in exclude_set]
+
     started_at = core.now_jst()
     print(f'=== 電力需給データ自動取得開始: {started_at:%Y-%m-%d %H:%M:%S %Z} ===', flush=True)
+    if exclude_set:
+        print(f'除外エリア（ローカル更新対象）: {", ".join(sorted(exclude_set))}', flush=True)
 
     power_stats = {'new': 0, 'update': 0, 'protected': 0, 'skip': 0, 'nodata': 0, 'error': 0}
     area_events = {}
     jepx_stats = None
 
     if not args.status_only:
-        power_stats = core.run_download(
-            core.SAVE_DIR,
-            args.areas,
-            force=args.force,
-            log_cb=lambda s: print(s, flush=True),
-            recent_months=args.recent_months,
-            retry_failed_pass=args.retry_pass,
-        )
-        area_events = power_stats.pop('events', {})
+        if fetch_areas:
+            power_stats = core.run_download(
+                core.SAVE_DIR,
+                fetch_areas,
+                force=args.force,
+                log_cb=lambda s: print(s, flush=True),
+                recent_months=args.recent_months,
+                retry_failed_pass=args.retry_pass,
+            )
+            area_events = power_stats.pop('events', {})
+        for ex in sorted(exclude_set):
+            if ex in core.AREA_NAMES:
+                area_events[ex] = [{'month': '', 'status': 'local_only'}]
 
         if not args.no_jepx:
             print('\n─── JEPXスポット価格データ取得 ───', flush=True)
             jepx_stats = core.download_jepx(log_cb=lambda s: print(s, flush=True))
 
     print('\n─── 最新データ状況を集計中 ───', flush=True)
-    latest = _inspect_latest_dates(args.areas)
+    # ステータスJSONは常に全10エリア分を保持する
+    latest = _inspect_latest_dates(list(core.AREA_NAMES.keys()))
 
     finished_at = core.now_jst()
     status_doc = {

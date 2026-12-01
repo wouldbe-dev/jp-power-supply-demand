@@ -1021,6 +1021,9 @@ function renderStatus() {
     const evs = eventsMap[k] || [];
     const evHtml = evs.length ? evs.map(e => {
       const st = e.status || '';
+      if (st === 'local_only') {
+        return '<span class="pill pill-warn">ローカル更新対象（海外IP制限）</span>';
+      }
       const cls = st.includes('protect') ? 'pill-warn' : (st.includes('error') || st.includes('http_') ? 'pill-err' : 'pill-ok');
       return `<span class="pill ${cls}">${e.month || ''}:${st}</span>`;
     }).join(' ') : '<span class="pill pill-ok">正常 / 変更なし</span>';

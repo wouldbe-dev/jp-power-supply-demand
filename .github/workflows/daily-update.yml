@@ -27,6 +27,7 @@ on:
       - 'build_site.py'
       - 'requirements.txt'
       - '.github/workflows/daily-update.yml'
+      - 'power_data/**/okinawa_*.csv'
 
 permissions:
   contents: write
@@ -66,7 +67,9 @@ jobs:
           if [ "${{ inputs.force }}" = "true" ]; then
             FORCE_FLAG="--force"
           fi
-          python update_data.py --retry-pass --recent-months "$RECENT" $FORCE_FLAG
+          # 沖縄電力はサイト側WAF（Imperva）が海外Azure IPを403制限するため、
+          # GitHub Actionsでは除外し、ローカルの sync_okinawa.bat から手動同期する。
+          python update_data.py --retry-pass --recent-months "$RECENT" --exclude-areas okinawa $FORCE_FLAG
 
       - name: Commit & push updated CSVs
         if: ${{ inputs.skip_download != true }}
