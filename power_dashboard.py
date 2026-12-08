@@ -308,13 +308,14 @@ def _normalize(df):
     df = df.rename(columns=R1)
     df.columns = [_re.sub(r'〔.*?〕','',c).strip() for c in df.columns]
     df.columns = [c.replace('（','(').replace('）',')') for c in df.columns]
-    R2 = {'エリア需要':'需要','太陽光実績':'太陽光','太陽光抑制量':'太陽光制御','風力実績':'風力','風力抑制量':'風力制御'}
+    R2 = {'エリア需要':'需要','太陽光実績':'太陽光','太陽光抑制量':'太陽光制御','風力実績':'風力','風力抑制量':'風力制御',
+          '火力等':'火力','揚水等':'揚水','連系線潮流':'連系線'}
     df = df.rename(columns=R2)
     kat = [c for c in df.columns if _re.match(r'火力\(', c)]
     if kat and '火力' not in df.columns:
         df['火力'] = df[kat].apply(pd.to_numeric, errors='coerce').sum(axis=1, min_count=1)
         df = df.drop(columns=kat)
-    df = df.drop(columns=[c for c in df.columns if c in ('合計','供給力')], errors='ignore')
+    df = df.drop(columns=[c for c in df.columns if c in ('合計','供給力','供給力合計','')], errors='ignore')
     # 全制御・抑制列をマイナス値に統一（正で来る社があるため）
     ctrl_pat = _re.compile(r'制御|抑制')
     for c in df.columns:
@@ -352,7 +353,11 @@ def load_file(filepath):
         # 戻すと当日23:30になる。
         if key == 'kyushu':
             df['_dt'] = df['_dt'] - pd.Timedelta(minutes=30)
-        return _normalize(_to_num(df.set_index('_dt').drop(columns=['DATE','TIME'], errors='ignore')))
+        out = _normalize(_to_num(df.set_index('_dt').drop(columns=['DATE','TIME'], errors='ignore')))
+        # 九州電力の新形式（2024/04〜）のみ連系線が移出=正・移入=負のため符号反転する
+        if key == 'kyushu' and '連系線' in out.columns:
+            out['連系線'] = -out['連系線']
+        return out
     if key in ('kepco','kyushu') and p.suffix == '.csv':
         lines = p.read_text(encoding='utf-8-sig').splitlines()
         dtime_idx = next(i for i,l in enumerate(lines[:15]) if 'DATE_TIME' in l or l.startswith('DATE,'))
@@ -795,10 +800,6 @@ def get_data(key):
             pass  # 壊れていたら再生成
     # フルパース（初回 or データ更新後）
     df = load_area(key)
-    # 九州電力のみ連系線の符号を反転
-    # （データ上は移出=正・移入=負 で他社と逆のため）
-    if key == 'kyushu' and df is not None and '連系線' in df.columns:
-        df['連系線'] = -df['連系線']
     df = split_signed_cols(df)
     if df is not None and not df.empty:
         try:
