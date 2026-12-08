@@ -1021,7 +1021,7 @@ function renderStatus() {
   const ps = fs.power_stats || {};
   const js = fs.jepx_stats || {};
   $('status-summary').innerHTML = `
-    <div class="kpi"><div class="k-label">最終自動更新</div><div class="k-val" style="font-size:16px">${fs.updated_at_jst || STATE.meta.built_at_jst}</div><div class="k-sub">毎日 09:00台 JST に自動実行</div></div>
+    <div class="kpi"><div class="k-label">最終自動更新</div><div class="k-val" style="font-size:16px">${fs.updated_at_jst || STATE.meta.built_at_jst}</div><div class="k-sub">毎日 06:05 JST に自動実行</div></div>
     <div class="kpi"><div class="k-label">各社CSV 新規/更新</div><div class="k-val" style="color:#39d98a">${ps.new ?? '—'} / ${ps.update ?? '—'}</div><div class="k-sub">スキップ: ${ps.skip ?? '—'}</div></div>
     <div class="kpi"><div class="k-label">🛡 消失保護発動</div><div class="k-val" style="color:#ffb347">${(ps.protected ?? 0) + (js.protected ?? 0)}</div><div class="k-sub">サイト欠落時に既存データ維持</div></div>
     <div class="kpi"><div class="k-label">未公開 / エラー</div><div class="k-val" style="color:#ff6b6b">${ps.nodata ?? 0} / ${(ps.error ?? 0) + (js.error ?? 0)}</div><div class="k-sub">公開遅延・一時障害を含む</div></div>

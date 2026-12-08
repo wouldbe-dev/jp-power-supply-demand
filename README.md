@@ -1,6 +1,6 @@
 # 各社電力需給・JEPXスポット価格 自動収集＆検索ダッシュボード
 
-全国10電力エリアの30分値需給実績CSVとJEPXスポット価格CSVを **GitHub Actions で毎日朝 9:05（JST）に自動収集** し、GitHub Pages 上の静的ダッシュボード（検索エンジン非公開：`noindex` + `robots.txt`）で期間・エリア・粒度別に検索閲覧できるツールです。
+全国10電力エリアの30分値需給実績CSVとJEPXスポット価格CSVを **GitHub Actions で毎日朝 6:05（JST）に自動収集** し、GitHub Pages 上の静的ダッシュボード（検索エンジン非公開：`noindex` + `robots.txt`）で期間・エリア・粒度別に検索閲覧できるツールです。
 
 ---
 

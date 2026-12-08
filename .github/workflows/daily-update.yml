@@ -2,9 +2,9 @@ name: Daily Power Data Update & Pages Deploy
 
 on:
   schedule:
-    # 毎日 09:05 JST (= 00:05 UTC)
-    # 00:00ちょうどはGitHub Actionsの混雑で遅延しやすいため5分ずらして設定
-    - cron: '5 0 * * *'
+    # 毎日 06:05 JST (= 21:05 UTC)
+    # 00分ちょうどはGitHub Actionsの混雑で遅延しやすいため5分ずらして設定
+    - cron: '5 21 * * *'
   workflow_dispatch:
     inputs:
       skip_download:
