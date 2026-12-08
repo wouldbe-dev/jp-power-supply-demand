@@ -32,9 +32,10 @@ def make_fig(df, title):
     cols = [c for c in cols if df[c].notna().any()]
     fig = go.Figure()
     for c in pdb.order_for_stacking(cols):
-        neg = c in pdb.NEG_REAL_COLS or c in pdb.NEG_CTRL_COLS
+        neg = c in pdb.NEG_REAL_COLS or c in pdb.NEG_CTRL_COLS or c == '連系線移出'
+        y_vals = df[c].clip(upper=0) if neg else df[c].clip(lower=0)
         fig.add_trace(go.Scatter(
-            x=df.index, y=df[c], name=c, mode='lines', stackgroup='neg' if neg else 'pos',
+            x=df.index, y=y_vals, name=c, mode='lines', stackgroup='neg' if neg else 'pos',
             line=dict(width=0.5), fillcolor=pdb.STACK_COLORS.get(c),
             hovertemplate='%{y:,.0f} MW'))
     if '需要' in df.columns:

@@ -663,10 +663,10 @@ function aggregateDaily(daily, fromDate, toDate, grain) {
 }
 
 function orderForStacking(cols) {
-  const negReal = new Set(STATE.meta.neg_real_cols);
+  const negReal = new Set(['連系線移出', ...STATE.meta.neg_real_cols]);
   const negCtrl = new Set(STATE.meta.neg_ctrl_cols);
   const pos = cols.filter(c => c !== '需要' && !negReal.has(c) && !negCtrl.has(c)).reverse();
-  const nr = cols.filter(c => negReal.has(c));
+  const nr = ['連系線移出', ...STATE.meta.neg_real_cols].filter(c => cols.includes(c));
   const nc = cols.filter(c => negCtrl.has(c));
   return [...pos, ...nr, ...nc];
 }
@@ -730,19 +730,28 @@ async function renderStack() {
 
   STATE.lastStackRows = { area, grain, data };
 
-  const availableCols = STATE.meta.cols_order.filter(c =>
+  let availableCols = STATE.meta.cols_order.filter(c =>
     data.c[c] && data.c[c].some(v => v !== null && v !== undefined)
   );
+  // 全国合計ではエリア間で相殺される連系線移入・移出を積み上げから除外（power_dashboard.pyと同仕様）
+  if (area === 'national') {
+    availableCols = availableCols.filter(c => c !== '連系線移入' && c !== '連系線移出');
+  }
   const stackCols = orderForStacking(availableCols);
-  const negSet = new Set([...STATE.meta.neg_real_cols, ...STATE.meta.neg_ctrl_cols]);
+  const negSet = new Set(['連系線移出', ...STATE.meta.neg_real_cols, ...STATE.meta.neg_ctrl_cols]);
   const colors = STATE.meta.stack_colors;
 
   const traces = [];
   for (const c of stackCols) {
     const isNeg = negSet.has(c);
+    // stackgroup内で異符号が混ざると軸ズレを起こすため、posは>=0・negは<=0に揃える
+    const yVals = data.c[c].map(v => {
+      if (v === null || v === undefined) return null;
+      return isNeg ? Math.min(0, v) : Math.max(0, v);
+    });
     traces.push({
       x: data.x,
-      y: data.c[c],
+      y: yVals,
       name: c,
       type: 'scatter',
       mode: 'lines',
