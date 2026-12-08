@@ -507,7 +507,7 @@ def _extract_power_csv_parts(text: str):
     return header_lines, header_cols, rows_map, valid_map
 
 
-def merge_power_csv(existing_text: str | None, new_text: str) -> tuple[str, str, dict]:
+def merge_power_csv(existing_text: str | None, new_text: str, *, partial_update: bool = False) -> tuple[str, str, dict]:
     """既存CSVと新CSVを安全にマージする。
 
     サイト側のデータ処理・一時障害で以下の事象が起きてもローカル既存データを保護する:
@@ -515,6 +515,9 @@ def merge_power_csv(existing_text: str | None, new_text: str) -> tuple[str, str,
       2. 新CSVで既存の日付・時間帯の行が消えている／数値が空欄化している
          → 既存行を保持したまま、新CSVにある有効行のみ追加・更新（行単位マージ）
       3. ヘッダ列構造が変わった上に有効行数が10%超減少 → 上書き拒否
+
+    partial_update=True の場合は、北海道電力の日次速報CSVのように月内の一部日付のみを
+    既存月次CSVへ追記・補完する用途として扱い、他日付が新CSVに含まれないことを欠落警告にしない。
 
     戻り値: (保存すべきCSV文字列, status, detail_dict)
       status:
@@ -603,8 +606,8 @@ def merge_power_csv(existing_text: str | None, new_text: str) -> tuple[str, str,
                 if e_valid.get(k, False):
                     preserved_blanked += 1
 
-    # 既存に有効値があるのに新CSVから丸ごと消えた行数
-    preserved_dropped = sum(
+    # 既存に有効値があるのに新CSVから丸ごと消えた行数（部分追記モード時は欠落扱いしない）
+    preserved_dropped = 0 if partial_update else sum(
         1 for k, is_v in e_valid.items() if is_v and k not in n_rows
     )
     preserved_total = preserved_dropped + preserved_blanked
@@ -731,6 +734,54 @@ def merge_jepx_csv(existing_text: str | None, new_text: str) -> tuple[str, str, 
         return existing_text, 'unchanged', detail
 
     return out, 'updated', detail
+
+
+_HEPCO_22COL_HEADER = [
+    '単位[MW平均],,,供給力,,,,,,,,,,,,,,,,,,',
+    'DATE,TIME,エリア需要,原子力,火力(LNG),火力(石炭),火力(石油),火力(その他),火力出力制御量,水力,地熱,バイオマス,バイオマス出力制御量,太陽光発電実績,太陽光出力制御量,風力発電実績,風力出力制御量,揚水,蓄電池,連系線,その他,合計',
+]
+
+
+def _convert_hepco_daily_to_22col(text: str) -> dict[str, list[str]]:
+    """北海道電力の日次速報CSV（20列・時刻「0:00～0:30」形式）を
+    月次CSV（22列・DATE,TIME形式）の行リストへ変換し、年月(YYYY-MM)ごとに返す。
+    """
+    norm = text.lstrip('\ufeff').replace('\r\n', '\n').replace('\r', '\n')
+    by_ym: dict[str, list[str]] = {}
+    for line in norm.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            fields = next(csv.reader([line]))
+        except Exception:
+            continue
+        if len(fields) < 20:
+            continue
+        dk = _canonical_date_key(fields[0])
+        if not dk:
+            continue
+        tm = re.match(r'^\s*(\d{1,2}):(\d{2})', fields[1])
+        if not tm:
+            continue
+        if not _row_has_numeric_values(fields, start_idx=2):
+            continue
+        y_s, m_s, d_s = dk.split('-')
+        ym = f'{y_s}-{m_s}'
+        date_fmt = f'{y_s}/{m_s}/{d_s}'
+        time_fmt = f'{int(tm.group(1)):02d}:{int(tm.group(2)):02d}'
+        vals = [c.strip() for c in fields[2:20]]
+        # 20列 → 22列: 火力出力制御量(index 8) と バイオマス出力制御量(index 12) を空欄挿入
+        row22 = (
+            [date_fmt, time_fmt]
+            + vals[0:6]   # エリア需要, 原子力, 火力4種
+            + ['']        # 火力出力制御量
+            + vals[6:9]   # 水力, 地熱, バイオマス
+            + ['']        # バイオマス出力制御量
+            + vals[9:18]  # 太陽光2, 風力2, 揚水, 蓄電池, 連系線, その他, 合計
+        )
+        by_ym.setdefault(ym, []).append(','.join(row22))
+    return by_ym
 
 
 def _count_unique_dates_in_csv(path: Path) -> int:
@@ -1018,6 +1069,62 @@ def run_download(
         for y, m, key in retry_queue:
             label = f'[RETRY] {y}/{m:02d} {AREA_NAMES.get(key, key)}'
             _process_one(y, m, key, label, is_recent=True, is_retry=True)
+
+    # 北海道電力: 週次CSVに統合される前の直近7日分の日次速報CSV（denkiyoho.hepco.co.jp）を補完マージ
+    # （日次ファイルは週次CSV統合後に404で消えるため、毎日回収して月次CSVへ保護蓄積する）
+    if 'hepco' in target_areas:
+        sess, _ = _get_session('hepco')
+        hepco_rt_hdrs = dict(DL_HEADERS)
+        hepco_rt_hdrs['Referer'] = 'https://denkiyoho.hepco.co.jp/supply_demand_results.html'
+        daily_by_ym: dict[str, list[str]] = {}
+        today_d = now.date()
+        for delta in range(6, -1, -1):
+            td = today_d - timedelta(days=delta)
+            ymd = td.strftime('%Y%m%d')
+            d_url = f'https://denkiyoho.hepco.co.jp/area/data/{ymd}_hokkaido_jukyu.csv?_ts={int(time.time())}'
+            try:
+                r = _request_with_retry('GET', d_url, headers=hepco_rt_hdrs, timeout=30, max_retries=2, retry_404=False, session=sess)
+                txt = _decode(r.content, 'cp932')
+                if not _is_valid_csv(txt):
+                    continue
+                for ym, rows in _convert_hepco_daily_to_22col(txt).items():
+                    daily_by_ym.setdefault(ym, []).extend(rows)
+            except requests.HTTPError as e:
+                code = e.response.status_code if e.response is not None else 0
+                if code == 404:
+                    continue  # 週次CSVへ統合済みで削除された過去日は正常
+                log(f'[HEPCO速報] {ymd} ❌ HTTP {code}')
+            except Exception as e:
+                log(f'[HEPCO速報] {ymd} ❌ {str(e)[:80]}')
+            time.sleep(0.4)
+
+        for ym, rows in sorted(daily_by_ym.items()):
+            if not rows:
+                continue
+            y_s, m_s = ym.split('-')
+            d_dir = save_dir / ym
+            d_dir.mkdir(exist_ok=True)
+            outpath = d_dir / f'hepco_{y_s}{m_s}.csv'
+            already = outpath.exists() and outpath.stat().st_size > 100
+            existing_text = outpath.read_text(encoding='utf-8-sig', errors='replace') if already else None
+            # 既存に有効値が入っている日付は週次確定値を優先し、未収録または空欄の日時だけ日次速報で埋める
+            # （当日・前日の速報値は更新を反映）
+            synth_csv = '\n'.join(_HEPCO_22COL_HEADER + rows) + '\n'
+            merged_text, st, detail = merge_power_csv(existing_text, synth_csv, partial_update=True)
+            label = f'[HEPCO速報] {y_s}/{m_s} 北海道電力'
+            if st in ('new', 'updated', 'merged_protected'):
+                # 同月の nodata_404 イベントが出ていれば速報で補完できたので取り除く
+                area_events['hepco'] = [
+                    ev for ev in area_events['hepco']
+                    if not (ev.get('month') == ym and ev.get('status') == 'nodata_404')
+                ]
+            _apply_merge_result(outpath, merged_text, st, detail, label, 'hepco', ym, False)
+
+    for _s in sessions.values():
+        try:
+            _s.close()
+        except Exception:
+            pass
 
     summary = (
         f"完了: 新規{stats['new']} 更新{stats['update']} 保護発動{stats['protected']} "
