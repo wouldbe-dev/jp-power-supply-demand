@@ -191,27 +191,27 @@ def order_for_stacking(cols):
     return list(reversed(pos)) + neg_real + neg_ctrl
 
 def compute_share_columns(daily):
-    """再エネ比率・再エネ+出力制御シェア・出力制御率・原発比率を計算し、
+    """再エネ比率・再エネ+出力制御シェア・VRE制御率・再エネ全体制御率・原発比率を計算し、
     それぞれSeries（見つからない場合はNone）のdictで返す。
     単独タブ・全国合計タブ・CSVダウンロードの3箇所で計算式を共通化するための関数。"""
     result = {'再エネ比率(%)': None, '再エネ+出力制御シェア(%)': None,
-              '出力制御率(%)': None, '原発比率(%)': None}
+              '出力制御率(%)': None, '再エネ全体制御率(%)': None, '原発比率(%)': None}
     if '需要' not in daily.columns:
         return result
     demand = daily['需要'].replace(0, np.nan)
 
     re_gen_cols  = [c for c in ['太陽光','風力','水力','バイオマス','地熱'] if c in daily.columns]
-    ctrl_cols_re = [c for c in ['太陽光制御','風力制御'] if c in daily.columns]
+    ctrl_cols_re = [c for c in ['太陽光制御','風力制御','バイオマス出力制御量'] if c in daily.columns]
     if re_gen_cols:
         re_actual = daily[re_gen_cols].clip(lower=0).sum(axis=1)
-        result['再エネ比率(%)'] = (re_actual / demand * 100).clip(0, 100)
+        result['再エネ比率(%)'] = (re_actual / demand * 100).clip(lower=0)
         re_potential = re_actual.copy()
         if ctrl_cols_re:
             re_potential = re_potential + daily[ctrl_cols_re].abs().sum(axis=1)
-        result['再エネ+出力制御シェア(%)'] = re_potential / demand * 100
+        result['再エネ+出力制御シェア(%)'] = (re_potential / demand * 100).clip(lower=0)
 
     if '原子力' in daily.columns:
-        result['原発比率(%)'] = (daily['原子力'].clip(lower=0) / demand * 100).clip(0, 100)
+        result['原発比率(%)'] = (daily['原子力'].clip(lower=0) / demand * 100).clip(lower=0)
 
     var_re_cols   = [c for c in ['太陽光','風力'] if c in daily.columns]
     var_ctrl_cols = [c for c in ['太陽光制御','風力制御'] if c in daily.columns]
@@ -220,6 +220,14 @@ def compute_share_columns(daily):
         var_ctrl = daily[var_ctrl_cols].abs().sum(axis=1)
         denom = var_gen + var_ctrl
         result['出力制御率(%)'] = (var_ctrl / denom.replace(0, np.nan) * 100).fillna(0).clip(0, 100)
+
+    bio_re_cols   = [c for c in ['太陽光','風力','バイオマス'] if c in daily.columns]
+    bio_ctrl_cols = [c for c in ['太陽光制御','風力制御','バイオマス出力制御量'] if c in daily.columns]
+    if bio_re_cols and bio_ctrl_cols:
+        bio_gen  = daily[bio_re_cols].clip(lower=0).sum(axis=1)
+        bio_ctrl = daily[bio_ctrl_cols].abs().sum(axis=1)
+        denom_b = bio_gen + bio_ctrl
+        result['再エネ全体制御率(%)'] = (bio_ctrl / denom_b.replace(0, np.nan) * 100).fillna(0).clip(0, 100)
 
     return result
 
@@ -1410,8 +1418,14 @@ def update_graphs(n, tab, area, areas_multi, fr_y, fr_m, fr_d, to_y, to_m, to_d,
         if shares['出力制御率(%)'] is not None:
             fig_sub2.add_trace(go.Scatter(
                 x=daily.index, y=shares['出力制御率(%)'],
-                line=dict(color='#e74c3c', width=1.2, dash='dash'),
-                name='出力制御率(%)',
+                line=dict(color='#ff8c24', width=1.4),
+                name='VRE制御率(太陽+風力)(%)',
+            ), secondary_y=True)
+        if shares.get('再エネ全体制御率(%)') is not None:
+            fig_sub2.add_trace(go.Scatter(
+                x=daily.index, y=shares['再エネ全体制御率(%)'],
+                line=dict(color='#f472b6', width=1.2, dash='dash'),
+                name='再エネ全体制御率(太陽+風力+バイオ)(%)',
             ), secondary_y=True)
 
         # dark_layoutのyaxisを上書きするためupdate_layoutを2回に分割
@@ -1660,8 +1674,14 @@ def update_graphs(n, tab, area, areas_multi, fr_y, fr_m, fr_d, to_y, to_m, to_d,
         if shares['出力制御率(%)'] is not None:
             fig_sub2.add_trace(go.Scatter(
                 x=daily.index, y=shares['出力制御率(%)'],
-                line=dict(color='#e74c3c', width=1.2, dash='dash'),
-                name='出力制御率(%)',
+                line=dict(color='#ff8c24', width=1.4),
+                name='VRE制御率(太陽+風力)(%)',
+            ), secondary_y=True)
+        if shares.get('再エネ全体制御率(%)') is not None:
+            fig_sub2.add_trace(go.Scatter(
+                x=daily.index, y=shares['再エネ全体制御率(%)'],
+                line=dict(color='#f472b6', width=1.2, dash='dash'),
+                name='再エネ全体制御率(太陽+風力+バイオ)(%)',
             ), secondary_y=True)
 
         fig_sub2.update_layout(**{k:v for k,v in dark_layout.items() if k != 'legend'},

@@ -827,33 +827,42 @@ async function renderStack() {
   }
   Plotly.newPlot('st-chart', traces, layout, { responsive: true });
 
-  // KPI & シェア推移（再エネ比率・出力制御率・原発比率）
+  // KPI & シェア推移（再エネ比率・VRE制御率・再エネ全体制御率・原発比率）
   const n = data.x.length;
   const reCols = ['太陽光','風力','水力','バイオマス','地熱'].filter(c => data.c[c]);
   const varReCols = ['太陽光','風力'].filter(c => data.c[c]);
-  const ctrlCols = ['太陽光制御','風力制御'].filter(c => data.c[c]);
+  const vreCtrlCols = ['太陽光制御','風力制御'].filter(c => data.c[c]);
+  const bioGenCols = ['太陽光','風力','バイオマス'].filter(c => data.c[c]);
+  const bioCtrlCols = ['太陽光制御','風力制御','バイオマス出力制御量'].filter(c => data.c[c]);
 
-  const reShare = [], ctrlRate = [], nucShare = [];
-  let sumDem = 0, cntDem = 0, sumRe = 0, sumVarRe = 0, sumCtrl = 0, sumNuc = 0, sumJp = 0, cntJp = 0;
+  const reShare = [], vreCtrlRate = [], allReCtrlRate = [], nucShare = [];
+  let sumDem = 0, cntDem = 0, sumRe = 0, sumVarRe = 0, sumVreCtrl = 0;
+  let sumBioGen = 0, sumBioCtrl = 0, sumNuc = 0, sumJp = 0, cntJp = 0;
 
   for (let i = 0; i < n; i++) {
     const dem = data.c['需要']?.[i];
-    let re = 0, vre = 0, ctrl = 0;
+    let re = 0, vre = 0, vreCtrl = 0, bioGen = 0, bioCtrl = 0;
     for (const c of reCols) { const v = data.c[c][i]; if (v > 0) re += v; }
     for (const c of varReCols) { const v = data.c[c][i]; if (v > 0) vre += v; }
-    for (const c of ctrlCols) { const v = data.c[c][i]; if (v !== null && v !== undefined) ctrl += Math.abs(v); }
+    for (const c of vreCtrlCols) { const v = data.c[c][i]; if (v !== null && v !== undefined) vreCtrl += Math.abs(v); }
+    for (const c of bioGenCols) { const v = data.c[c][i]; if (v > 0) bioGen += v; }
+    for (const c of bioCtrlCols) { const v = data.c[c][i]; if (v !== null && v !== undefined) bioCtrl += Math.abs(v); }
     const nuc = Math.max(0, data.c['原子力']?.[i] || 0);
 
     if (dem > 0) {
       sumDem += dem; cntDem++;
-      sumRe += re; sumVarRe += vre; sumCtrl += ctrl; sumNuc += nuc;
-      reShare.push(Math.min(100, Math.round((re / dem) * 1000) / 10));
-      nucShare.push(Math.min(100, Math.round((nuc / dem) * 1000) / 10));
+      sumRe += re; sumVarRe += vre; sumVreCtrl += vreCtrl;
+      sumBioGen += bioGen; sumBioCtrl += bioCtrl; sumNuc += nuc;
+      // 100%上限クリップなし（送電側エリアでエリア需要を超える再エネ余剰もそのまま表示）
+      reShare.push(Math.round((re / dem) * 1000) / 10);
+      nucShare.push(Math.round((nuc / dem) * 1000) / 10);
     } else {
       reShare.push(null); nucShare.push(null);
     }
-    const denom = vre + ctrl;
-    ctrlRate.push(denom > 0 ? Math.min(100, Math.round((ctrl / denom) * 1000) / 10) : 0);
+    const vreDenom = vre + vreCtrl;
+    vreCtrlRate.push(vreDenom > 0 ? Math.min(100, Math.round((vreCtrl / vreDenom) * 1000) / 10) : 0);
+    const bioDenom = bioGen + bioCtrl;
+    allReCtrlRate.push(bioDenom > 0 ? Math.min(100, Math.round((bioCtrl / bioDenom) * 1000) / 10) : 0);
 
     if (jpSeries && jpSeries[i] !== null && jpSeries[i] !== undefined) {
       sumJp += jpSeries[i]; cntJp++;
@@ -864,24 +873,32 @@ async function renderStack() {
   const hoursPerStep = grain === '30min' ? 0.5 : (grain === 'D' ? 24 : (grain === 'W' ? 168 : 720));
   const totalGWh = (sumDem * hoursPerStep) / 1000;
   const kpiRe = sumDem > 0 ? (sumRe / sumDem * 100) : 0;
-  const kpiCtrl = (sumVarRe + sumCtrl) > 0 ? (sumCtrl / (sumVarRe + sumCtrl) * 100) : 0;
+  const kpiVreCtrl = (sumVarRe + sumVreCtrl) > 0 ? (sumVreCtrl / (sumVarRe + sumVreCtrl) * 100) : 0;
+  const kpiAllReCtrl = (sumBioGen + sumBioCtrl) > 0 ? (sumBioCtrl / (sumBioGen + sumBioCtrl) * 100) : 0;
   const kpiNuc = sumDem > 0 ? (sumNuc / sumDem * 100) : 0;
   const avgJp = cntJp ? (sumJp / cntJp) : null;
 
   $('st-kpis').innerHTML = `
     <div class="kpi"><div class="k-label">平均需要</div><div class="k-val">${Math.round(avgDem).toLocaleString()} MW</div><div class="k-sub">データ点数: ${n.toLocaleString()}</div></div>
     <div class="kpi"><div class="k-label">期間総需要（推計）</div><div class="k-val">${totalGWh.toLocaleString(undefined,{maximumFractionDigits:1})} GWh</div><div class="k-sub">${fromDate} 〜 ${toDate}</div></div>
-    <div class="kpi"><div class="k-label">再エネ比率</div><div class="k-val" style="color:#7cb342">${kpiRe.toFixed(1)}%</div><div class="k-sub">太陽光+風力+水力+バイオ+地熱</div></div>
-    <div class="kpi"><div class="k-label">再エネ出力制御率</div><div class="k-val" style="color:#ff8c24">${kpiCtrl.toFixed(2)}%</div><div class="k-sub">制御量 ÷ (太陽光+風力+制御量)</div></div>
+    <div class="kpi"><div class="k-label">再エネ比率</div><div class="k-val" style="color:#7cb342">${kpiRe.toFixed(1)}%</div><div class="k-sub">太陽+風力+水力+バイオ+地熱 ÷ 需要</div></div>
+    <div class="kpi"><div class="k-label">VRE出力制御率</div><div class="k-val" style="color:#ff8c24">${kpiVreCtrl.toFixed(2)}%</div><div class="k-sub">太陽+風力（制御 ÷ 発電可能量）</div></div>
+    <div class="kpi"><div class="k-label">再エネ全体制御率</div><div class="k-val" style="color:#f472b6">${kpiAllReCtrl.toFixed(2)}%</div><div class="k-sub">太陽+風力+バイオマス</div></div>
     <div class="kpi"><div class="k-label">原子力比率</div><div class="k-val" style="color:#ffd43b">${kpiNuc.toFixed(1)}%</div><div class="k-sub">需要に対する割合</div></div>
     <div class="kpi"><div class="k-label">JEPX平均価格</div><div class="k-val" style="color:#00f5ff">${avgJp !== null ? avgJp.toFixed(2) + ' 円' : '—'}</div><div class="k-sub">円/kWh（${jepxType === 'area' ? 'エリアP' : 'システムP'}）</div></div>
   `;
 
+  const maxShareVal = Math.max(100, ...reShare.filter(v => v !== null), ...nucShare.filter(v => v !== null));
   const shareTraces = [
     { x: data.x, y: reShare, name: '再エネ比率(%)', type: 'scatter', mode: 'lines', line: { color: '#7cb342', width: 2 } },
     { x: data.x, y: nucShare, name: '原発比率(%)', type: 'scatter', mode: 'lines', line: { color: '#ffd43b', width: 1.8 } },
-    { x: data.x, y: ctrlRate, name: '出力制御率(%)', type: 'scatter', mode: 'lines', line: { color: '#ff8c24', width: 1.8 } },
+    { x: data.x, y: vreCtrlRate, name: 'VRE制御率(太陽+風力)(%)', type: 'scatter', mode: 'lines', line: { color: '#ff8c24', width: 1.8 } },
+    { x: data.x, y: allReCtrlRate, name: '再エネ全体制御率(太陽+風力+バイオ)(%)', type: 'scatter', mode: 'lines', line: { color: '#f472b6', width: 1.6, dash: 'dash' } },
   ];
+  const shareShapes = maxShareVal > 100 ? [{
+    type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 100, y1: 100,
+    line: { color: 'rgba(255,255,255,0.35)', width: 1, dash: 'dot' },
+  }] : [];
   Plotly.newPlot('st-share-chart', shareTraces, {
     template: 'plotly_dark',
     paper_bgcolor: '#151926',
@@ -890,9 +907,10 @@ async function renderStack() {
     title: `${areaName} 再エネ比率・原発比率・出力制御率の推移`,
     hovermode: 'x unified',
     margin: { t: 48, b: 40, l: 64, r: 20 },
-    yaxis: { title: '%', range: [0, 100], gridcolor: '#252c40' },
+    yaxis: { title: '%', rangemode: 'tozero', range: [0, Math.ceil(maxShareVal / 10) * 10], gridcolor: '#252c40' },
     xaxis: { gridcolor: '#252c40' },
-    legend: { orientation: 'h', y: -0.22 },
+    shapes: shareShapes,
+    legend: { orientation: 'h', y: -0.24 },
   }, { responsive: true });
 }
 

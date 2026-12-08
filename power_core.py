@@ -165,11 +165,12 @@ def order_for_stacking(cols):
 
 
 def compute_share_columns(daily):
-    """再エネ比率・再エネ+出力制御シェア・出力制御率・原発比率を計算。"""
+    """再エネ比率・再エネ+出力制御シェア・VRE制御率・再エネ全体制御率・原発比率を計算。"""
     result = {
         '再エネ比率(%)': None,
         '再エネ+出力制御シェア(%)': None,
         '出力制御率(%)': None,
+        '再エネ全体制御率(%)': None,
         '原発比率(%)': None,
     }
     if '需要' not in daily.columns:
@@ -177,17 +178,17 @@ def compute_share_columns(daily):
     demand = daily['需要'].replace(0, np.nan)
 
     re_gen_cols = [c for c in ['太陽光', '風力', '水力', 'バイオマス', '地熱'] if c in daily.columns]
-    ctrl_cols_re = [c for c in ['太陽光制御', '風力制御'] if c in daily.columns]
+    ctrl_cols_re = [c for c in ['太陽光制御', '風力制御', 'バイオマス出力制御量'] if c in daily.columns]
     if re_gen_cols:
         re_actual = daily[re_gen_cols].clip(lower=0).sum(axis=1)
-        result['再エネ比率(%)'] = (re_actual / demand * 100).clip(0, 100)
+        result['再エネ比率(%)'] = (re_actual / demand * 100).clip(lower=0)
         re_potential = re_actual.copy()
         if ctrl_cols_re:
             re_potential = re_potential + daily[ctrl_cols_re].abs().sum(axis=1)
-        result['再エネ+出力制御シェア(%)'] = re_potential / demand * 100
+        result['再エネ+出力制御シェア(%)'] = (re_potential / demand * 100).clip(lower=0)
 
     if '原子力' in daily.columns:
-        result['原発比率(%)'] = (daily['原子力'].clip(lower=0) / demand * 100).clip(0, 100)
+        result['原発比率(%)'] = (daily['原子力'].clip(lower=0) / demand * 100).clip(lower=0)
 
     var_re_cols = [c for c in ['太陽光', '風力'] if c in daily.columns]
     var_ctrl_cols = [c for c in ['太陽光制御', '風力制御'] if c in daily.columns]
@@ -196,6 +197,14 @@ def compute_share_columns(daily):
         var_ctrl = daily[var_ctrl_cols].abs().sum(axis=1)
         denom = var_gen + var_ctrl
         result['出力制御率(%)'] = (var_ctrl / denom.replace(0, np.nan) * 100).fillna(0).clip(0, 100)
+
+    bio_re_cols = [c for c in ['太陽光', '風力', 'バイオマス'] if c in daily.columns]
+    bio_ctrl_cols = [c for c in ['太陽光制御', '風力制御', 'バイオマス出力制御量'] if c in daily.columns]
+    if bio_re_cols and bio_ctrl_cols:
+        bio_gen = daily[bio_re_cols].clip(lower=0).sum(axis=1)
+        bio_ctrl = daily[bio_ctrl_cols].abs().sum(axis=1)
+        denom_b = bio_gen + bio_ctrl
+        result['再エネ全体制御率(%)'] = (bio_ctrl / denom_b.replace(0, np.nan) * 100).fillna(0).clip(0, 100)
 
     return result
 
