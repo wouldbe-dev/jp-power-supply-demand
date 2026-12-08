@@ -78,13 +78,23 @@ def _export_area_datasets(
         if area_col and area_col in jepx_df.columns:
             jp_area_30 = jepx_df[area_col]
 
-    # 1) 日次平均JSON（全期間）
+    # 1) 日次平均JSON（全期間）＋ 30分値ベースの日次最大需要（ピーク値・発生時刻）
     daily = df_use.resample('D').mean()
     daily = daily.dropna(how='all')
     daily_payload = {
         'd': [ts.strftime('%Y-%m-%d') for ts in daily.index],
         'c': {c: _clean_list(daily[c], ndigits=1) for c in cols},
     }
+    if '需要' in df_use.columns:
+        dem_s = df_use['需要'].dropna()
+        if not dem_s.empty:
+            dem_max = dem_s.resample('D').max().reindex(daily.index)
+            daily_payload['dem_max'] = _clean_list(dem_max, ndigits=0)
+            peak_idx = dem_s.groupby(dem_s.index.normalize()).idxmax()
+            daily_payload['dem_max_t'] = [
+                peak_idx[ts].strftime('%H:%M') if ts in peak_idx.index and pd.notna(peak_idx[ts]) else None
+                for ts in daily.index
+            ]
     if jp_sys_30 is not None:
         s_day = jp_sys_30.resample('D').mean().reindex(daily.index)
         if s_day.notna().any():
@@ -617,9 +627,16 @@ function aggregateDaily(daily, fromDate, toDate, grain) {
     const x = idx.map(i => daily.d[i]);
     const c = {};
     for (const col of cols) c[col] = idx.map(i => daily.c[col][i]);
+    const dem_max = daily.dem_max ? idx.map(i => daily.dem_max[i]) : null;
+    const dem_max_ts = daily.dem_max ? idx.map(i => {
+      const hm = daily.dem_max_t ? daily.dem_max_t[i] : null;
+      return hm ? `${daily.d[i]} ${hm}` : daily.d[i];
+    }) : null;
     return {
       x,
       c,
+      dem_max,
+      dem_max_ts,
       jp_sys: daily.jp_sys ? idx.map(i => daily.jp_sys[i]) : null,
       jp_area: daily.jp_area ? idx.map(i => daily.jp_area[i]) : null,
     };
@@ -651,12 +668,28 @@ function aggregateDaily(daily, fromDate, toDate, grain) {
     }
     return cnt ? Math.round((sum / cnt) * 100) / 100 : null;
   };
+  const maxPeak = (idxs) => {
+    if (!daily.dem_max) return { val: null, ts: null };
+    let best = -Infinity, bestIdx = -1;
+    for (const i of idxs) {
+      const v = daily.dem_max[i];
+      if (v !== null && v !== undefined && Number.isFinite(v) && v > best) {
+        best = v; bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) return { val: null, ts: null };
+    const hm = daily.dem_max_t ? daily.dem_max_t[bestIdx] : null;
+    return { val: best, ts: hm ? `${daily.d[bestIdx]} ${hm}` : daily.d[bestIdx] };
+  };
 
   const c = {};
   for (const col of cols) c[col] = keys.map(k => avgArr(daily.c[col], buckets.get(k)));
+  const peaks = daily.dem_max ? keys.map(k => maxPeak(buckets.get(k))) : null;
   return {
     x: keys,
     c,
+    dem_max: peaks ? peaks.map(p => p.val) : null,
+    dem_max_ts: peaks ? peaks.map(p => p.ts) : null,
     jp_sys: daily.jp_sys ? keys.map(k => avgArr(daily.jp_sys, buckets.get(k))) : null,
     jp_area: daily.jp_area ? keys.map(k => avgArr(daily.jp_area, buckets.get(k))) : null,
   };
@@ -766,11 +799,24 @@ async function renderStack() {
     traces.push({
       x: data.x,
       y: data.c['需要'],
-      name: '需要',
+      name: grain === '30min' ? '需要' : '需要（平均）',
       type: 'scatter',
       mode: 'lines',
       line: { color: '#ffffff', width: 2 },
       hovertemplate: '%{y:,.0f} MW',
+    });
+  }
+  if (grain !== '30min' && data.dem_max && data.dem_max.some(v => v !== null)) {
+    traces.push({
+      x: data.x,
+      y: data.dem_max,
+      name: '最大需要(30分ピーク)',
+      type: 'scatter',
+      mode: 'lines',
+      visible: 'legendonly',
+      line: { color: '#ffeb3b', width: 1.8, dash: 'dash' },
+      customdata: data.dem_max_ts || data.x,
+      hovertemplate: '%{y:,.0f} MW (%{customdata})',
     });
   }
 
@@ -870,6 +916,30 @@ async function renderStack() {
   }
 
   const avgDem = cntDem ? (sumDem / cntDem) : 0;
+  let peakDem = null, peakDemTs = '';
+  if (grain === '30min' && data.c['需要']) {
+    for (let i = 0; i < n; i++) {
+      const v = data.c['需要'][i];
+      if (v !== null && v !== undefined && (peakDem === null || v > peakDem)) {
+        peakDem = v; peakDemTs = data.x[i];
+      }
+    }
+  } else if (data.dem_max) {
+    for (let i = 0; i < n; i++) {
+      const v = data.dem_max[i];
+      if (v !== null && v !== undefined && (peakDem === null || v > peakDem)) {
+        peakDem = v; peakDemTs = (data.dem_max_ts && data.dem_max_ts[i]) || data.x[i];
+      }
+    }
+  } else if (data.c['需要']) {
+    for (let i = 0; i < n; i++) {
+      const v = data.c['需要'][i];
+      if (v !== null && v !== undefined && (peakDem === null || v > peakDem)) {
+        peakDem = v; peakDemTs = data.x[i];
+      }
+    }
+  }
+
   const hoursPerStep = grain === '30min' ? 0.5 : (grain === 'D' ? 24 : (grain === 'W' ? 168 : 720));
   const totalGWh = (sumDem * hoursPerStep) / 1000;
   const kpiRe = sumDem > 0 ? (sumRe / sumDem * 100) : 0;
@@ -880,6 +950,7 @@ async function renderStack() {
 
   $('st-kpis').innerHTML = `
     <div class="kpi"><div class="k-label">平均需要</div><div class="k-val">${Math.round(avgDem).toLocaleString()} MW</div><div class="k-sub">データ点数: ${n.toLocaleString()}</div></div>
+    <div class="kpi"><div class="k-label">最大需要（30分ピーク）</div><div class="k-val" style="color:#ffffff">${peakDem !== null ? Math.round(peakDem).toLocaleString() + ' MW' : '—'}</div><div class="k-sub">${peakDemTs ? 'ピーク: ' + peakDemTs : ''}</div></div>
     <div class="kpi"><div class="k-label">期間総需要（推計）</div><div class="k-val">${totalGWh.toLocaleString(undefined,{maximumFractionDigits:1})} GWh</div><div class="k-sub">${fromDate} 〜 ${toDate}</div></div>
     <div class="kpi"><div class="k-label">再エネ比率</div><div class="k-val" style="color:#7cb342">${kpiRe.toFixed(1)}%</div><div class="k-sub">太陽+風力+水力+バイオ+地熱 ÷ 需要</div></div>
     <div class="kpi"><div class="k-label">VRE出力制御率</div><div class="k-val" style="color:#ff8c24">${kpiVreCtrl.toFixed(2)}%</div><div class="k-sub">太陽+風力（制御 ÷ 発電可能量）</div></div>
@@ -919,6 +990,7 @@ function downloadStackCsv() {
   const { area, grain, data } = STATE.lastStackRows;
   const cols = STATE.meta.cols_order.filter(c => data.c[c]);
   const hdr = ['DATETIME', ...cols];
+  if (data.dem_max) hdr.push('最大需要(30分ピークMW)');
   if (data.jp_sys) hdr.push('JEPXシステムP(円/kWh)');
   if (data.jp_area) hdr.push('JEPXエリアP(円/kWh)');
 
@@ -926,6 +998,7 @@ function downloadStackCsv() {
   for (let i = 0; i < data.x.length; i++) {
     const row = [data.x[i]];
     for (const c of cols) row.push(data.c[c][i] ?? '');
+    if (data.dem_max) row.push(data.dem_max[i] ?? '');
     if (data.jp_sys) row.push(data.jp_sys[i] ?? '');
     if (data.jp_area) row.push(data.jp_area[i] ?? '');
     lines.push(row.join(','));
@@ -951,6 +1024,7 @@ async function renderCompare() {
     return;
   }
 
+  const colLabel = col === '__dem_max__' ? '需要（最大ピーク）' : col;
   showMsg('cmp-msg', '読み込み中...');
   const traces = [];
   for (let i = 0; i < checked.length; i++) {
@@ -958,10 +1032,13 @@ async function renderCompare() {
     const data = grain === '30min'
       ? await load30MinRange(k, fromDate, toDate)
       : aggregateDaily(await loadDaily(k), fromDate, toDate, grain);
-    if (!data.c[col]) continue;
+    const ySeries = col === '__dem_max__'
+      ? (grain === '30min' ? data.c['需要'] : data.dem_max)
+      : data.c[col];
+    if (!ySeries) continue;
     traces.push({
       x: data.x,
-      y: data.c[col],
+      y: ySeries,
       name: STATE.meta.areas[k].name,
       type: 'scatter',
       mode: 'lines',
@@ -975,7 +1052,7 @@ async function renderCompare() {
     paper_bgcolor: '#151926',
     plot_bgcolor: '#0f1320',
     font: { color: '#e6ebf5' },
-    title: `エリア比較：${col}（${fromDate} 〜 ${toDate} / ${grain}）`,
+    title: `エリア比較：${colLabel}（${fromDate} 〜 ${toDate} / ${grain}）`,
     hovermode: 'x unified',
     margin: { t: 54, b: 46, l: 64, r: 20 },
     yaxis: { title: 'MW', gridcolor: '#252c40' },
@@ -987,9 +1064,10 @@ async function renderCompare() {
 async function renderYearly() {
   const area = $('yr-area').value;
   const col = $('yr-col').value;
+  const colLabel = col === '__dem_max__' ? '需要（日次最大ピーク）' : col;
   const win = Number($('yr-smooth').value);
   const daily = await loadDaily(area);
-  const vals = daily.c[col];
+  const vals = col === '__dem_max__' ? daily.dem_max : daily.c[col];
   if (!vals) {
     Plotly.newPlot('yr-chart', [], { template: 'plotly_dark', title: 'このエリアには該当項目のデータがありません' });
     return;
@@ -1034,7 +1112,7 @@ async function renderYearly() {
     paper_bgcolor: '#151926',
     plot_bgcolor: '#0f1320',
     font: { color: '#e6ebf5' },
-    title: `${STATE.meta.areas[area].name} 年別推移：${col}（${win > 1 ? win + '日移動平均' : '日次平均'}）`,
+    title: `${STATE.meta.areas[area].name} 年別推移：${colLabel}（${win > 1 ? win + '日移動平均' : (col === '__dem_max__' ? '日次最大' : '日次平均')}）`,
     hovermode: 'x unified',
     margin: { t: 54, b: 46, l: 64, r: 20 },
     xaxis: { tickformat: '%m/%d', gridcolor: '#252c40' },
@@ -1112,7 +1190,11 @@ async function init() {
     .map(([k, v]) => `<label><input type="checkbox" value="${k}" ${defaultCmp.has(k) ? 'checked' : ''}>${v.name}</label>`)
     .join('');
 
-  const colOpts = STATE.meta.cols_order.map(c => `<option value="${c}">${c}</option>`).join('');
+  const colOpts = STATE.meta.cols_order.map(c =>
+    c === '需要'
+      ? `<option value="需要">需要（平均）</option><option value="__dem_max__">需要（最大ピーク）</option>`
+      : `<option value="${c}">${c}</option>`
+  ).join('');
   $('cmp-col').innerHTML = colOpts;
   $('yr-col').innerHTML = colOpts;
 
