@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-17 15:42:28 JST",
-  "elapsed_sec": 484.5,
+  "updated_at_jst": "2026-12-17 20:28:31 JST",
+  "elapsed_sec": 200.7,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,44 +8,74 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 477,
+      "rows": 439,
       "errors": 0
     },
     "energy_charts": {
       "eu": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 245
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 252
       },
       "de": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 492
+        "rows": 502
       },
       "fr": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 490
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 502
       },
       "es": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 490
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 500
       },
       "uk": {
         "status": "ok",
         "new": 0,
         "updated": 0,
         "unchanged": 1,
-        "rows": 480
+        "rows": 486
+      }
+    },
+    "energy_charts_cbpf": {
+      "de": {
+        "status": "ok",
+        "new": 0,
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 498
+      },
+      "fr": {
+        "status": "ok",
+        "new": 0,
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 498
+      },
+      "es": {
+        "status": "ok",
+        "new": 0,
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 498
+      },
+      "ua": {
+        "status": "ok",
+        "new": 0,
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 499
       }
     },
     "ember": {
@@ -55,15 +85,15 @@
         "added": 0,
         "updated": 0
       },
-      "af_za": {
+      "ua_monthly": {
         "status": "unchanged",
-        "months": 104,
+        "months": 105,
         "added": 0,
         "updated": 0
       },
-      "af_ke": {
+      "af_za": {
         "status": "unchanged",
-        "months": 93,
+        "months": 104,
         "added": 0,
         "updated": 0
       },
@@ -85,9 +115,89 @@
         "added": 0,
         "updated": 0
       },
+      "af_ke": {
+        "status": "unchanged",
+        "months": 93,
+        "added": 0,
+        "updated": 0
+      },
       "af_tn": {
         "status": "unchanged",
         "months": 78,
+        "added": 0,
+        "updated": 0
+      }
+    },
+    "ember_yearly": {
+      "af_dz": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_ly": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_et": {
+        "status": "unchanged",
+        "years": 26,
+        "added": 0,
+        "updated": 0
+      },
+      "af_gh": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_mz": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_zm": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_ao": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_cd": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_ci": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_tz": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_sn": {
+        "status": "unchanged",
+        "years": 25,
+        "added": 0,
+        "updated": 0
+      },
+      "af_ug": {
+        "status": "unchanged",
+        "years": 25,
         "added": 0,
         "updated": 0
       }
@@ -96,23 +206,23 @@
       "us48": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 215
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 210
       },
       "pjm": {
         "status": "ok",
-        "new": 2,
+        "new": 0,
         "updated": 0,
-        "unchanged": 0,
-        "rows": 815
+        "unchanged": 1,
+        "rows": 210
       },
       "ercot": {
         "status": "ok",
-        "new": 2,
+        "new": 0,
         "updated": 0,
-        "unchanged": 0,
-        "rows": 816
+        "unchanged": 1,
+        "rows": 211
       }
     }
   },
@@ -122,8 +232,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-16 22:00",
-      "rows": 1437
+      "last_date": "2026-12-17 03:00",
+      "rows": 1447
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
@@ -162,40 +272,56 @@
       "group": "欧州 ENTSO-E",
       "resolution": "1h",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 03:00",
-      "rows": 725
+      "last_date": "2026-12-17 10:00",
+      "rows": 732
     },
     "de": {
       "name": "🇩🇪 ドイツ（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 04:30",
-      "rows": 1452
+      "last_date": "2026-12-17 09:30",
+      "rows": 1462
     },
     "fr": {
       "name": "🇫🇷 フランス（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 03:30",
-      "rows": 1450
+      "last_date": "2026-12-17 09:30",
+      "rows": 1462
     },
     "es": {
       "name": "🇪🇸 スペイン（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 03:30",
-      "rows": 1450
+      "last_date": "2026-12-17 08:30",
+      "rows": 1460
     },
     "uk": {
       "name": "🇬🇧 イギリス（Energy-Charts）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-16 23:30",
-      "rows": 1440
+      "last_date": "2026-12-17 02:30",
+      "rows": 1446
+    },
+    "ua_cbpf": {
+      "name": "🇺🇦 ウクライナ（ライブ越境潮流・ENTSO-E）",
+      "group": "欧州 ENTSO-E",
+      "resolution": "30min",
+      "first_date": "2026-11-16",
+      "last_date": "2026-12-17 07:00",
+      "rows": 1459
+    },
+    "ua_monthly": {
+      "name": "🇺🇦 ウクライナ（電源構成 2014〜2022・Ember月次）",
+      "group": "欧州 ENTSO-E",
+      "resolution": "monthly",
+      "first_date": "2014-01-01",
+      "last_date": "2022-09",
+      "rows": 105
     },
     "af_za": {
       "name": "🇿🇦 南アフリカ（月次・Ember）",
@@ -204,14 +330,6 @@
       "first_date": "2018-01-01",
       "last_date": "2026-08",
       "rows": 104
-    },
-    "af_ke": {
-      "name": "🇰🇪 ケニア（月次・Ember）",
-      "group": "アフリカ",
-      "resolution": "monthly",
-      "first_date": "2019-01-01",
-      "last_date": "2026-09",
-      "rows": 93
     },
     "af_eg": {
       "name": "🇪🇬 エジプト（月次・Ember）",
@@ -237,6 +355,14 @@
       "last_date": "2026-08",
       "rows": 92
     },
+    "af_ke": {
+      "name": "🇰🇪 ケニア（月次・Ember）",
+      "group": "アフリカ",
+      "resolution": "monthly",
+      "first_date": "2019-01-01",
+      "last_date": "2026-09",
+      "rows": 93
+    },
     "af_tn": {
       "name": "🇹🇳 チュニジア（月次・Ember）",
       "group": "アフリカ",
@@ -244,6 +370,102 @@
       "first_date": "2020-01-01",
       "last_date": "2026-06",
       "rows": 78
+    },
+    "af_dz": {
+      "name": "🇩🇿 アルジェリア（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_ly": {
+      "name": "🇱🇾 リビア（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_et": {
+      "name": "🇪🇹 エチオピア（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2025",
+      "rows": 26
+    },
+    "af_gh": {
+      "name": "🇬🇭 ガーナ（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_mz": {
+      "name": "🇲🇿 モザンビーク（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_zm": {
+      "name": "🇿🇲 ザンビア（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_ao": {
+      "name": "🇦🇴 アンゴラ（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_cd": {
+      "name": "🇨🇩 コンゴ民主共和国（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_ci": {
+      "name": "🇨🇮 コートジボワール（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_tz": {
+      "name": "🇹🇿 タンザニア（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_sn": {
+      "name": "🇸🇳 セネガル（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
+    },
+    "af_ug": {
+      "name": "🇺🇬 ウガンダ（年次・Ember）",
+      "group": "アフリカ",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2024",
+      "rows": 25
     }
   }
 }
