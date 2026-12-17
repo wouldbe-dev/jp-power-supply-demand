@@ -696,30 +696,44 @@ def _fetch_eia_respondent(
     end_dt: datetime,
     sess: requests.Session,
 ) -> pd.DataFrame | None:
-    start_s = start_dt.strftime('%Y-%m-%dT%H')
-    end_s = end_dt.strftime('%Y-%m-%dT%H')
-
-    def _paged_get(endpoint: str, extra_params: dict) -> list[dict]:
+    def _paged_get_window(endpoint: str, w_start: datetime, w_end: datetime) -> list[dict]:
         rows = []
         offset = 0
+        s_str = w_start.strftime('%Y-%m-%dT%H')
+        e_str = w_end.strftime('%Y-%m-%dT%H')
         while True:
             params = {
                 'api_key': api_key,
                 'frequency': 'hourly',
                 'data[0]': 'value',
                 'facets[respondent][]': respondent,
-                'start': start_s,
-                'end': end_s,
+                'start': s_str,
+                'end': e_str,
                 'sort[0][column]': 'period',
                 'sort[0][direction]': 'asc',
                 'offset': offset,
                 'length': 5000,
-                **extra_params,
             }
-            r = core._request_with_retry('GET', endpoint, params=None, headers=core.DL_HEADERS, timeout=60, max_retries=3, session=sess) if False else None
-            # requests.Session.get with params
-            resp = sess.get(endpoint, params=params, headers=core.DL_HEADERS, timeout=60)
-            resp.raise_for_status()
+            last_err = None
+            resp = None
+            for attempt in range(3):
+                try:
+                    resp = sess.get(endpoint, params=params, headers=core.DL_HEADERS, timeout=75)
+                    if resp.status_code in (429, 500, 502, 503, 504):
+                        last_err = requests.HTTPError(f'HTTP {resp.status_code}', response=resp)
+                        if attempt < 2:
+                            time.sleep(3.0 * (2 ** attempt))
+                            continue
+                    resp.raise_for_status()
+                    break
+                except (requests.Timeout, requests.ConnectionError, requests.HTTPError) as e:
+                    last_err = e
+                    if attempt < 2:
+                        time.sleep(3.0 * (2 ** attempt))
+                        continue
+                    raise
+            if resp is None:
+                raise last_err or RuntimeError('EIA request failed')
             chunk = resp.json().get('response', {}).get('data', [])
             if not chunk:
                 break
@@ -730,7 +744,18 @@ def _fetch_eia_respondent(
             time.sleep(0.3)
         return rows
 
-    fuel_rows = _paged_get('https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/', {})
+    def _chunked_get(endpoint: str, step_days: int = 10) -> list[dict]:
+        """EIA API v2は長期間の一括クエリでタイムアウトしやすいため、10日単位に分割取得する。"""
+        all_rows = []
+        cur = start_dt
+        while cur < end_dt:
+            nxt = min(cur + timedelta(days=step_days), end_dt)
+            all_rows.extend(_paged_get_window(endpoint, cur, nxt))
+            cur = nxt
+            time.sleep(0.4)
+        return all_rows
+
+    fuel_rows = _chunked_get('https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/', step_days=10)
     if not fuel_rows:
         return None
     df_f = pd.DataFrame(fuel_rows)
@@ -742,7 +767,7 @@ def _fetch_eia_respondent(
     # 需要・連系線（region-data: D=Demand, TI=Total Interchange）
     reg_rows = []
     try:
-        reg_rows = _paged_get('https://api.eia.gov/v2/electricity/rto/region-data/data/', {})
+        reg_rows = _chunked_get('https://api.eia.gov/v2/electricity/rto/region-data/data/', step_days=15)
     except Exception:
         pass
 

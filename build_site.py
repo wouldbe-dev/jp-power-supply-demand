@@ -156,8 +156,8 @@ def _export_overseas_datasets(out_data_dir: Path) -> dict:
         df = ocore.load_overseas_region(rkey)
         if df is None or df.empty:
             continue
-        cols = [c for c in power_cols_order if c in df.columns and df[c].notna().any()]
-        has_price = '価格' in df.columns and df['価格'].notna().any()
+        cols = [c for c in power_cols_order if c in df.columns and bool(df[c].notna().any())]
+        has_price = bool('価格' in df.columns and df['価格'].notna().any())
         df_use = df[cols + (['価格'] if has_price else [])].dropna(how='all').sort_index()
         if df_use.empty:
             continue
