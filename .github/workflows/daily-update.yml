@@ -23,7 +23,9 @@ on:
     branches: [main]
     paths:
       - 'power_core.py'
+      - 'overseas_core.py'
       - 'update_data.py'
+      - 'update_overseas.py'
       - 'build_site.py'
       - 'requirements.txt'
       - '.github/workflows/daily-update.yml'
@@ -70,6 +72,13 @@ jobs:
           # 沖縄電力はサイト側WAF（Imperva）が海外Azure IPを403制限するため、
           # GitHub Actionsでは除外し、ローカルの sync_okinawa.bat から手動同期する。
           python update_data.py --retry-pass --recent-months "$RECENT" --exclude-areas okinawa $FORCE_FLAG
+
+      - name: Fetch overseas grid data (CAISO, ENTSO-E, Africa/Ember, optional EIA)
+        if: ${{ inputs.skip_download != true }}
+        env:
+          PYTHONUTF8: '1'
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+        run: python update_overseas.py --days 10 --initial-days 35
 
       - name: Commit & push updated CSVs
         if: ${{ inputs.skip_download != true }}

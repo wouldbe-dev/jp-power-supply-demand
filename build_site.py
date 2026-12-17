@@ -36,6 +36,7 @@ sys.path.insert(0, str(BASE_DIR))
 import numpy as np
 import pandas as pd
 import power_core as core
+import overseas_core as ocore
 
 
 def _clean_list(series: pd.Series, ndigits: int = 1) -> list:
@@ -142,6 +143,115 @@ def _export_area_datasets(
         'rows': int(len(df_use)),
         'cols': cols,
         'months': sorted(months),
+    }
+
+
+def _export_overseas_datasets(out_data_dir: Path) -> dict:
+    """power_data/overseas/ 配下の海外データを site/data/overseas/ へ書き出し、メタ辞書を返す。"""
+    ov_dir = out_data_dir / 'overseas'
+    regions_meta = {}
+    power_cols_order = [c for c in core.COLS_ORDER if c in ocore.OVERSEAS_COLS]
+
+    for rkey, cfg in ocore.OVERSEAS_REGIONS.items():
+        df = ocore.load_overseas_region(rkey)
+        if df is None or df.empty:
+            continue
+        cols = [c for c in power_cols_order if c in df.columns and df[c].notna().any()]
+        has_price = '価格' in df.columns and df['価格'].notna().any()
+        df_use = df[cols + (['価格'] if has_price else [])].dropna(how='all').sort_index()
+        if df_use.empty:
+            continue
+
+        res_type = cfg['resolution']  # '30min', '1h', 'monthly'
+        if res_type == 'monthly':
+            payload = {
+                'd': [ts.strftime('%Y-%m-%d') for ts in df_use.index],
+                'c': {c: _clean_list(df_use[c], ndigits=1) for c in cols},
+            }
+            if has_price:
+                payload['price'] = _clean_list(df_use['価格'], ndigits=2)
+            _write_json(ov_dir / 'monthly' / f'{rkey}.json', payload)
+            regions_meta[rkey] = {
+                'name': cfg['name'],
+                'group': cfg['group'],
+                'resolution': res_type,
+                'tz_label': cfg['tz_label'],
+                'price_unit': cfg.get('price_unit'),
+                'note': cfg.get('note', ''),
+                'first': df_use.index.min().strftime('%Y-%m-%d'),
+                'last': df_use.index.max().strftime('%Y-%m-%d'),
+                'last_ts': df_use.index.max().strftime('%Y-%m'),
+                'rows': int(len(df_use)),
+                'cols': cols,
+                'has_price': has_price,
+                'months': [],
+            }
+        else:
+            # 高解像度（30min / 1h）: 日次JSON＋月別詳細JSON
+            daily = df_use[cols].resample('D').mean().dropna(how='all')
+            daily_payload = {
+                'd': [ts.strftime('%Y-%m-%d') for ts in daily.index],
+                'c': {c: _clean_list(daily[c], ndigits=1) for c in cols},
+            }
+            if '需要' in df_use.columns:
+                dem_s = df_use['需要'].dropna()
+                if not dem_s.empty:
+                    dem_max = dem_s.resample('D').max().reindex(daily.index)
+                    daily_payload['dem_max'] = _clean_list(dem_max, ndigits=0)
+                    peak_idx = dem_s.groupby(dem_s.index.normalize()).idxmax()
+                    daily_payload['dem_max_t'] = [
+                        peak_idx[ts].strftime('%H:%M') if ts in peak_idx.index and pd.notna(peak_idx[ts]) else None
+                        for ts in daily.index
+                    ]
+            if has_price:
+                p_day = df_use['価格'].resample('D').mean().reindex(daily.index)
+                if p_day.notna().any():
+                    daily_payload['price'] = _clean_list(p_day, ndigits=2)
+            _write_json(ov_dir / 'daily' / f'{rkey}.json', daily_payload)
+
+            months = []
+            for ym, g in df_use.groupby(df_use.index.strftime('%Y-%m')):
+                if g.empty:
+                    continue
+                months.append(ym)
+                g_cols = [c for c in cols if g[c].notna().any()]
+                m_payload = {
+                    'ym': ym,
+                    't': [ts.strftime('%d %H:%M') for ts in g.index],
+                    'c': {c: _clean_list(g[c], ndigits=0) for c in g_cols},
+                }
+                if has_price and g['価格'].notna().any():
+                    m_payload['price'] = _clean_list(g['価格'], ndigits=2)
+                _write_json(ov_dir / 'fine' / rkey / f'{ym}.json', m_payload)
+
+            regions_meta[rkey] = {
+                'name': cfg['name'],
+                'group': cfg['group'],
+                'resolution': res_type,
+                'tz_label': cfg['tz_label'],
+                'price_unit': cfg.get('price_unit'),
+                'note': cfg.get('note', ''),
+                'first': df_use.index.min().strftime('%Y-%m-%d'),
+                'last': df_use.index.max().strftime('%Y-%m-%d'),
+                'last_ts': df_use.index.max().strftime('%Y-%m-%d %H:%M'),
+                'rows': int(len(df_use)),
+                'cols': cols,
+                'has_price': has_price,
+                'months': sorted(months),
+            }
+
+    ov_status = None
+    ov_status_path = ocore.OVERSEAS_DIR / 'fetch_status.json'
+    if ov_status_path.exists():
+        try:
+            ov_status = json.loads(ov_status_path.read_text(encoding='utf-8'))
+        except Exception:
+            ov_status = None
+
+    return {
+        'regions': regions_meta,
+        'eia_configured': bool((ov_status or {}).get('eia_configured', False)),
+        'fetch_status': ov_status,
     }
 
 
@@ -382,6 +492,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
     <button class="tab-btn active" data-tab="stack">📊 積み上げ（電源構成）</button>
     <button class="tab-btn" data-tab="compare">📈 エリア比較</button>
     <button class="tab-btn" data-tab="yearly">📅 年別推移</button>
+    <button class="tab-btn" data-tab="overseas">🌍 海外グリッド</button>
     <button class="tab-btn" data-tab="status">🩺 データ取得状況</button>
   </nav>
 
@@ -509,12 +620,71 @@ INDEX_HTML = r"""<!DOCTYPE html>
       <div class="chart-card"><div id="yr-chart" class="chart-box"></div></div>
     </section>
 
-    <!-- ── TAB 4: データ取得状況 ── -->
+    <!-- ── TAB 4: 海外グリッド ── -->
+    <section id="tab-overseas" class="hidden">
+      <div class="controls">
+        <div class="ctrl-group" style="min-width:230px">
+          <label for="ov-region">海外地域</label>
+          <select id="ov-region"></select>
+        </div>
+        <div class="ctrl-group">
+          <label for="ov-from">開始日</label>
+          <input type="date" id="ov-from">
+        </div>
+        <div class="ctrl-group">
+          <label for="ov-to">終了日</label>
+          <input type="date" id="ov-to">
+        </div>
+        <div class="ctrl-group">
+          <label for="ov-grain">粒度</label>
+          <select id="ov-grain">
+            <option value="fine">詳細（30分/1時間）</option>
+            <option value="D" selected>日次平均（MW）</option>
+            <option value="W">週次平均（MW）</option>
+            <option value="M">月次平均（MW）</option>
+          </select>
+        </div>
+        <div class="ctrl-group" style="min-width:auto">
+          <label>クイック期間</label>
+          <div class="preset-row">
+            <button class="btn" data-ov-preset="7">直近7日</button>
+            <button class="btn" data-ov-preset="30">直近30日</button>
+            <button class="btn" data-ov-preset="365">直近1年</button>
+            <button class="btn" data-ov-preset="all">全期間</button>
+          </div>
+        </div>
+        <div class="ctrl-group" style="min-width:auto">
+          <label>スポット価格</label>
+          <div class="checkbox-row">
+            <label><input type="checkbox" id="ov-price"> 重ね表示</label>
+          </div>
+        </div>
+        <div class="ctrl-group" style="min-width:auto">
+          <label>操作</label>
+          <div class="preset-row">
+            <button class="btn btn-primary" id="ov-run">表示更新</button>
+            <button class="btn" id="ov-csv">CSV出力</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ov-info" class="notice"></div>
+      <div id="ov-msg" class="notice warn hidden"></div>
+      <div id="ov-kpis" class="kpis"></div>
+      <div class="chart-card"><div id="ov-chart" class="chart-box"></div></div>
+      <div class="chart-card"><div id="ov-share-chart" class="chart-box sub"></div></div>
+      <div id="ov-eia-note" class="notice hidden">
+        ℹ️ 米国 <strong>全米 US48・PJM・ERCOT（1時間値）</strong> を追加するには、<a href="https://www.eia.gov/opendata/" target="_blank" rel="noopener" style="color:#00d4ff">EIA Open Data</a> で無料APIキーを発行し、GitHub リポジトリの <code>Settings → Secrets and variables → Actions</code> に <code>EIA_API_KEY</code> として登録してください（次回自動実行から自動で取り込まれます）。
+      </div>
+    </section>
+
+    <!-- ── TAB 5: データ取得状況 ── -->
     <section id="tab-status" class="hidden">
       <div id="status-summary" class="kpis"></div>
       <div id="status-note" class="notice">
         サイト側のデータ処理・一時非公開が発生した場合でも、既存ローカルデータを保護（行単位マージ＆縮小ガード）し、後日自動で再取得します。
       </div>
+      <h3 style="margin:14px 0 8px;font-size:15px;color:#00d4ff">🇯🇵 日本国内（10エリア ＋ JEPX）</h3>
       <table>
         <thead>
           <tr>
@@ -527,6 +697,19 @@ INDEX_HTML = r"""<!DOCTYPE html>
         </thead>
         <tbody id="status-tbody"></tbody>
       </table>
+      <h3 style="margin:22px 0 8px;font-size:15px;color:#00d4ff">🌍 海外グリッド（CAISO・ENTSO-E・アフリカ・米国）</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>地域</th>
+            <th>区分 / 粒度</th>
+            <th>収録期間</th>
+            <th>最新データ</th>
+            <th>レコード数</th>
+          </tr>
+        </thead>
+        <tbody id="status-overseas-tbody"></tbody>
+      </table>
     </section>
   </main>
 
@@ -535,7 +718,11 @@ const STATE = {
   meta: null,
   dailyCache: {},
   m30Cache: {},
+  ovDailyCache: {},
+  ovFineCache: {},
+  ovMonthlyCache: {},
   lastStackRows: null,
+  lastOvRows: null,
 };
 
 const COMPARE_PALETTE = [
@@ -1171,6 +1358,370 @@ function renderStatus() {
     `);
   }
   tbody.innerHTML = rows.join('');
+
+  // 海外グリッド取得状況テーブル
+  const ovTbody = $('status-overseas-tbody');
+  const ovRegions = STATE.meta.overseas?.regions || {};
+  const ovRows = [];
+  for (const [k, info] of Object.entries(ovRegions)) {
+    ovRows.push(`
+      <tr>
+        <td><strong>${info.name}</strong></td>
+        <td>${info.group} / <code>${info.resolution}</code></td>
+        <td>${info.first} 〜 ${info.last}</td>
+        <td><code>${info.last_ts}</code></td>
+        <td>${info.rows.toLocaleString()}</td>
+      </tr>
+    `);
+  }
+  if (!ovRows.length) {
+    ovRows.push('<tr><td colspan="5" style="color:#9aa4bf">海外データ未取得</td></tr>');
+  }
+  ovTbody.innerHTML = ovRows.join('');
+}
+
+// ── 海外グリッド タブ処理 ──
+async function loadOvDaily(rkey) {
+  if (!STATE.ovDailyCache[rkey]) {
+    STATE.ovDailyCache[rkey] = await fetchJson(`data/overseas/daily/${rkey}.json`);
+  }
+  return STATE.ovDailyCache[rkey];
+}
+
+async function loadOvMonthly(rkey) {
+  if (!STATE.ovMonthlyCache[rkey]) {
+    STATE.ovMonthlyCache[rkey] = await fetchJson(`data/overseas/monthly/${rkey}.json`);
+  }
+  return STATE.ovMonthlyCache[rkey];
+}
+
+async function loadOvFineRange(rkey, fromDate, toDate) {
+  const info = STATE.meta.overseas.regions[rkey];
+  const avail = new Set(info.months || []);
+  const targets = monthsBetween(fromDate, toDate).filter(ym => avail.has(ym));
+  const chunks = await Promise.all(targets.map(async ym => {
+    const ck = `${rkey}/${ym}`;
+    if (!STATE.ovFineCache[ck]) {
+      STATE.ovFineCache[ck] = await fetchJson(`data/overseas/fine/${rkey}/${ym}.json`);
+    }
+    return STATE.ovFineCache[ck];
+  }));
+
+  const ts = [];
+  const colsMap = {};
+  const priceArr = [];
+  let hasPrice = false;
+  const allCols = new Set();
+  for (const ch of chunks) Object.keys(ch.c || {}).forEach(c => allCols.add(c));
+  allCols.forEach(c => colsMap[c] = []);
+
+  for (const ch of chunks) {
+    const n = ch.t.length;
+    for (let i = 0; i < n; i++) {
+      const fullTs = `${ch.ym}-${ch.t[i]}`;
+      const dPart = fullTs.slice(0, 10);
+      if (dPart < fromDate || dPart > toDate) continue;
+      ts.push(fullTs);
+      for (const c of allCols) {
+        const arr = ch.c[c];
+        colsMap[c].push(arr ? arr[i] : null);
+      }
+      if (ch.price) { priceArr.push(ch.price[i]); hasPrice = true; } else { priceArr.push(null); }
+    }
+  }
+  return { x: ts, c: colsMap, price: hasPrice ? priceArr : null };
+}
+
+function onOverseasRegionChange() {
+  const rkey = $('ov-region').value;
+  const info = STATE.meta.overseas?.regions?.[rkey];
+  if (!info) return;
+  const isMonthly = info.resolution === 'monthly';
+  const grainSel = $('ov-grain');
+  if (isMonthly) {
+    grainSel.value = 'M';
+    grainSel.disabled = true;
+    $('ov-from').value = info.first;
+    $('ov-to').value = info.last;
+  } else {
+    grainSel.disabled = false;
+    $('ov-to').value = info.last;
+    const span = daysDiff(info.first, info.last);
+    if (span <= 14) {
+      $('ov-from').value = info.first;
+      grainSel.value = 'fine';
+    } else {
+      $('ov-from').value = addDays(info.last, -7) < info.first ? info.first : addDays(info.last, -7);
+      grainSel.value = 'fine';
+    }
+  }
+  $('ov-price').disabled = !info.has_price;
+  if (!info.has_price) $('ov-price').checked = false;
+  renderOverseas();
+}
+
+async function renderOverseas() {
+  const ovRegions = STATE.meta.overseas?.regions || {};
+  const rkey = $('ov-region').value;
+  const info = ovRegions[rkey];
+  if (!info) {
+    showMsg('ov-msg', '表示できる海外データがありません。', true);
+    return;
+  }
+  $('ov-info').textContent = `${info.name} ｜ 粒度: ${info.resolution} ｜ 時刻基準: ${info.tz_label} ｜ 収録: ${info.first} 〜 ${info.last} ｜ ${info.note}`;
+  $('ov-eia-note').classList.toggle('hidden', !!STATE.meta.overseas?.eia_configured);
+
+  const fromDate = $('ov-from').value;
+  const toDate = $('ov-to').value;
+  const grain = info.resolution === 'monthly' ? 'M' : $('ov-grain').value;
+  const showPrice = $('ov-price').checked && info.has_price;
+
+  if (!fromDate || !toDate || fromDate > toDate) {
+    showMsg('ov-msg', '開始日は終了日以前の日付を指定してください。', true);
+    return;
+  }
+
+  let data;
+  try {
+    if (info.resolution === 'monthly') {
+      showMsg('ov-msg', '');
+      const mon = await loadOvMonthly(rkey);
+      const idx = [];
+      for (let i = 0; i < mon.d.length; i++) {
+        if (mon.d[i] >= fromDate && mon.d[i] <= toDate) idx.push(i);
+      }
+      const c = {};
+      for (const col of Object.keys(mon.c)) c[col] = idx.map(i => mon.c[col][i]);
+      data = { x: idx.map(i => mon.d[i]), c, price: mon.price ? idx.map(i => mon.price[i]) : null };
+    } else if (grain === 'fine') {
+      const span = daysDiff(fromDate, toDate);
+      if (span > 95) {
+        showMsg('ov-msg', `詳細表示は最大95日までです（現在 ${span} 日間）。日次または90日以内を指定してください。`, true);
+        return;
+      }
+      showMsg('ov-msg', '海外詳細データを読み込み中...');
+      data = await loadOvFineRange(rkey, fromDate, toDate);
+      showMsg('ov-msg', '');
+    } else {
+      showMsg('ov-msg', '');
+      const daily = await loadOvDaily(rkey);
+      const agg = aggregateDaily(daily, fromDate, toDate, grain);
+      // 価格の日次/週次/月次集計
+      let priceOut = null;
+      if (daily.price) {
+        const idx = [];
+        for (let i = 0; i < daily.d.length; i++) {
+          if (daily.d[i] >= fromDate && daily.d[i] <= toDate) idx.push(i);
+        }
+        if (grain === 'D') {
+          priceOut = idx.map(i => daily.price[i]);
+        } else {
+          const buckets = new Map();
+          const keyFn = dStr => {
+            if (grain === 'M') return dStr.slice(0, 7) + '-01';
+            const dt = new Date(dStr + 'T00:00:00Z');
+            dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
+            return dt.toISOString().slice(0, 10);
+          };
+          for (const i of idx) {
+            const bk = keyFn(daily.d[i]);
+            if (!buckets.has(bk)) buckets.set(bk, []);
+            buckets.get(bk).push(daily.price[i]);
+          }
+          priceOut = agg.x.map(k => {
+            const arr = (buckets.get(k) || []).filter(v => v !== null && v !== undefined);
+            return arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 100) / 100 : null;
+          });
+        }
+      }
+      data = { ...agg, price: priceOut };
+    }
+  } catch (e) {
+    showMsg('ov-msg', `データ読み込みエラー: ${e.message}`, true);
+    return;
+  }
+
+  if (!data.x.length) {
+    showMsg('ov-msg', '指定期間のデータがありません。', true);
+    return;
+  }
+  STATE.lastOvRows = { rkey, grain, data, info };
+
+  const availableCols = STATE.meta.cols_order.filter(c =>
+    data.c[c] && data.c[c].some(v => v !== null && v !== undefined)
+  );
+  const stackCols = orderForStacking(availableCols);
+  const negSet = new Set(['連系線移出', ...STATE.meta.neg_real_cols, ...STATE.meta.neg_ctrl_cols]);
+  const colors = STATE.meta.stack_colors;
+
+  const traces = [];
+  for (const c of stackCols) {
+    const isNeg = negSet.has(c);
+    const yVals = data.c[c].map(v => {
+      if (v === null || v === undefined) return null;
+      return isNeg ? Math.min(0, v) : Math.max(0, v);
+    });
+    traces.push({
+      x: data.x,
+      y: yVals,
+      name: c,
+      type: 'scatter',
+      mode: 'lines',
+      stackgroup: isNeg ? 'neg' : 'pos',
+      line: { width: 0.6, color: colors[c] || '#888' },
+      fillcolor: colors[c] || '#888',
+      hovertemplate: '%{y:,.0f} MW',
+    });
+  }
+
+  if (data.c['需要']) {
+    traces.push({
+      x: data.x,
+      y: data.c['需要'],
+      name: grain === 'fine' ? '需要' : '需要（平均）',
+      type: 'scatter',
+      mode: 'lines',
+      line: { color: '#ffffff', width: 2 },
+      hovertemplate: '%{y:,.0f} MW',
+    });
+  }
+  if (grain !== 'fine' && data.dem_max && data.dem_max.some(v => v !== null)) {
+    traces.push({
+      x: data.x,
+      y: data.dem_max,
+      name: '最大需要(ピーク)',
+      type: 'scatter',
+      mode: 'lines',
+      visible: 'legendonly',
+      line: { color: '#ffeb3b', width: 1.8, dash: 'dash' },
+      customdata: data.dem_max_ts || data.x,
+      hovertemplate: '%{y:,.0f} MW (%{customdata})',
+    });
+  }
+
+  const usePrice = showPrice && data.price && data.price.some(v => v !== null);
+  const pUnit = info.price_unit || 'EUR/MWh';
+  if (usePrice) {
+    traces.push({
+      x: data.x, y: data.price, name: `スポット価格 (outline)`,
+      type: 'scatter', mode: 'lines', yaxis: 'y2', showlegend: false, hoverinfo: 'skip',
+      line: { color: 'rgba(11, 13, 20, 0.85)', width: 5.5 },
+    });
+    traces.push({
+      x: data.x, y: data.price, name: `スポット価格 (${pUnit})`,
+      type: 'scatter', mode: 'lines', yaxis: 'y2',
+      line: { color: '#00f5ff', width: 2.6 },
+      hovertemplate: `%{y:.2f} ${pUnit}`,
+    });
+  }
+
+  const grainDisp = grain === 'fine' ? info.resolution : grain;
+  const layout = {
+    template: 'plotly_dark',
+    paper_bgcolor: '#151926',
+    plot_bgcolor: '#0f1320',
+    font: { color: '#e6ebf5' },
+    title: `${info.name} 電源構成（${fromDate} 〜 ${toDate} / ${grainDisp}）`,
+    hovermode: 'x unified',
+    margin: { t: 54, b: 46, l: 64, r: usePrice ? 68 : 20 },
+    yaxis: { title: 'MW（平均）', gridcolor: '#252c40', zerolinecolor: '#555' },
+    xaxis: { gridcolor: '#252c40' },
+    legend: { orientation: 'h', y: -0.18 },
+  };
+  if (usePrice) {
+    layout.yaxis2 = {
+      title: pUnit, overlaying: 'y', side: 'right', showgrid: false,
+      color: '#00f5ff', tickfont: { color: '#00f5ff' },
+    };
+  }
+  Plotly.newPlot('ov-chart', traces, layout, { responsive: true });
+
+  // KPI & 再エネ/原発比率推移
+  const n = data.x.length;
+  const reCols = ['太陽光','風力','水力','バイオマス','地熱'].filter(c => data.c[c]);
+  const reShare = [], nucShare = [];
+  let sumDem = 0, cntDem = 0, sumRe = 0, sumNuc = 0, sumP = 0, cntP = 0;
+  let peakDem = null, peakTs = '';
+
+  for (let i = 0; i < n; i++) {
+    const dem = data.c['需要']?.[i];
+    let re = 0;
+    for (const c of reCols) { const v = data.c[c][i]; if (v > 0) re += v; }
+    const nuc = Math.max(0, data.c['原子力']?.[i] || 0);
+    if (dem > 0) {
+      sumDem += dem; cntDem++; sumRe += re; sumNuc += nuc;
+      reShare.push(Math.round((re / dem) * 1000) / 10);
+      nucShare.push(Math.round((nuc / dem) * 1000) / 10);
+    } else {
+      reShare.push(null); nucShare.push(null);
+    }
+    const pv = (grain !== 'fine' && data.dem_max) ? data.dem_max[i] : dem;
+    const pts = (grain !== 'fine' && data.dem_max_ts) ? data.dem_max_ts[i] : data.x[i];
+    if (pv !== null && pv !== undefined && (peakDem === null || pv > peakDem)) {
+      peakDem = pv; peakTs = pts;
+    }
+    if (data.price && data.price[i] !== null && data.price[i] !== undefined) {
+      sumP += data.price[i]; cntP++;
+    }
+  }
+
+  const avgDem = cntDem ? (sumDem / cntDem) : 0;
+  const kpiRe = sumDem > 0 ? (sumRe / sumDem * 100) : 0;
+  const kpiNuc = sumDem > 0 ? (sumNuc / sumDem * 100) : 0;
+  const avgP = cntP ? (sumP / cntP) : null;
+
+  $('ov-kpis').innerHTML = `
+    <div class="kpi"><div class="k-label">平均需要</div><div class="k-val">${Math.round(avgDem).toLocaleString()} MW</div><div class="k-sub">データ点数: ${n.toLocaleString()}</div></div>
+    <div class="kpi"><div class="k-label">${info.resolution === 'monthly' ? '最大需要（月次平均）' : '最大需要（ピーク）'}</div><div class="k-val" style="color:#ffffff">${peakDem !== null ? Math.round(peakDem).toLocaleString() + ' MW' : '—'}</div><div class="k-sub">${peakTs ? 'ピーク: ' + peakTs : ''}</div></div>
+    <div class="kpi"><div class="k-label">再エネ比率</div><div class="k-val" style="color:#7cb342">${kpiRe.toFixed(1)}%</div><div class="k-sub">太陽+風力+水力+バイオ+地熱 ÷ 需要</div></div>
+    <div class="kpi"><div class="k-label">原子力比率</div><div class="k-val" style="color:#ffd43b">${kpiNuc.toFixed(1)}%</div><div class="k-sub">需要に対する割合</div></div>
+    <div class="kpi"><div class="k-label">スポット平均価格</div><div class="k-val" style="color:#00f5ff">${avgP !== null ? avgP.toFixed(1) + ' ' + pUnit : '—'}</div><div class="k-sub">${info.has_price ? pUnit : '価格データ対象外'}</div></div>
+  `;
+
+  const maxShareVal = Math.max(100, ...reShare.filter(v => v !== null), ...nucShare.filter(v => v !== null));
+  const shareShapes = maxShareVal > 100 ? [{
+    type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 100, y1: 100,
+    line: { color: 'rgba(255,255,255,0.35)', width: 1, dash: 'dot' },
+  }] : [];
+  Plotly.newPlot('ov-share-chart', [
+    { x: data.x, y: reShare, name: '再エネ比率(%)', type: 'scatter', mode: 'lines', line: { color: '#7cb342', width: 2 } },
+    { x: data.x, y: nucShare, name: '原発比率(%)', type: 'scatter', mode: 'lines', line: { color: '#ffd43b', width: 1.8 } },
+  ], {
+    template: 'plotly_dark',
+    paper_bgcolor: '#151926',
+    plot_bgcolor: '#0f1320',
+    font: { color: '#e6ebf5' },
+    title: `${info.name} 再エネ比率・原発比率の推移`,
+    hovermode: 'x unified',
+    margin: { t: 48, b: 40, l: 64, r: 20 },
+    yaxis: { title: '%', rangemode: 'tozero', range: [0, Math.ceil(maxShareVal / 10) * 10], gridcolor: '#252c40' },
+    xaxis: { gridcolor: '#252c40' },
+    shapes: shareShapes,
+    legend: { orientation: 'h', y: -0.22 },
+  }, { responsive: true });
+}
+
+function downloadOverseasCsv() {
+  if (!STATE.lastOvRows) return;
+  const { rkey, grain, data, info } = STATE.lastOvRows;
+  const cols = STATE.meta.cols_order.filter(c => data.c[c]);
+  const hdr = ['DATETIME', ...cols];
+  if (data.dem_max) hdr.push('最大需要(ピークMW)');
+  if (data.price) hdr.push(`スポット価格(${info.price_unit || 'EUR/MWh'})`);
+  const lines = [hdr.join(',')];
+  for (let i = 0; i < data.x.length; i++) {
+    const row = [data.x[i]];
+    for (const c of cols) row.push(data.c[c][i] ?? '');
+    if (data.dem_max) row.push(data.dem_max[i] ?? '');
+    if (data.price) row.push(data.price[i] ?? '');
+    lines.push(row.join(','));
+  }
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `overseas_${rkey}_${grain}_${$('ov-from').value}_${$('ov-to').value}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
 async function init() {
@@ -1207,20 +1758,67 @@ async function init() {
   $('cmp-from').value = addDays(latestDate, -60);
   $('cmp-to').value = latestDate;
 
+  // 海外グリッドの地域プルダウン（グループ別）
+  const ovRegions = STATE.meta.overseas?.regions || {};
+  const byGroup = new Map();
+  for (const [k, v] of Object.entries(ovRegions)) {
+    if (!byGroup.has(v.group)) byGroup.set(v.group, []);
+    byGroup.get(v.group).push([k, v]);
+  }
+  $('ov-region').innerHTML = Array.from(byGroup.entries()).map(([grp, items]) =>
+    `<optgroup label="${grp}">` +
+    items.map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('') +
+    '</optgroup>'
+  ).join('');
+  if (ovRegions.caiso) $('ov-region').value = 'caiso';
+
   // タブ切り替え
+  let ovInitialized = false;
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const target = btn.dataset.tab;
-      ['stack','compare','yearly','status'].forEach(t => {
+      ['stack','compare','yearly','overseas','status'].forEach(t => {
         $(`tab-${t}`).classList.toggle('hidden', t !== target);
       });
       if (target === 'compare') renderCompare();
       if (target === 'yearly') renderYearly();
+      if (target === 'overseas') {
+        if (!ovInitialized) { ovInitialized = true; onOverseasRegionChange(); }
+        else renderOverseas();
+      }
       if (target === 'status') renderStatus();
     });
   });
+
+  // 海外プリセットボタン
+  document.querySelectorAll('[data-ov-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const rkey = $('ov-region').value;
+      const info = STATE.meta.overseas?.regions?.[rkey];
+      if (!info) return;
+      const p = btn.dataset.ovPreset;
+      $('ov-to').value = info.last;
+      if (p === 'all' || info.resolution === 'monthly') {
+        $('ov-from').value = p === 'all' ? info.first : (addDays(info.last, -Number(p)) < info.first ? info.first : addDays(info.last, -Number(p)));
+        if (info.resolution !== 'monthly' && $('ov-grain').value === 'fine') $('ov-grain').value = 'D';
+      } else {
+        const d = Number(p);
+        const f = addDays(info.last, -d);
+        $('ov-from').value = f < info.first ? info.first : f;
+        if (d <= 7) $('ov-grain').value = 'fine';
+        else if (d > 90 && $('ov-grain').value === 'fine') $('ov-grain').value = 'D';
+      }
+      renderOverseas();
+    });
+  });
+
+  $('ov-region').addEventListener('change', onOverseasRegionChange);
+  $('ov-run').addEventListener('click', renderOverseas);
+  $('ov-grain').addEventListener('change', renderOverseas);
+  $('ov-price').addEventListener('change', renderOverseas);
+  $('ov-csv').addEventListener('click', downloadOverseasCsv);
 
   // プリセットボタン
   document.querySelectorAll('[data-preset]').forEach(btn => {
@@ -1328,6 +1926,9 @@ def build_site(out_dir: Path, min_30min_ym: str | None = None) -> dict:
         except Exception:
             fetch_status = None
 
+    print('海外グリッドデータ書き出し中...', flush=True)
+    overseas_meta = _export_overseas_datasets(data_dir)
+
     meta = {
         'built_at_jst': core.now_jst().strftime('%Y-%m-%d %H:%M JST'),
         'areas': areas_meta,
@@ -1337,6 +1938,7 @@ def build_site(out_dir: Path, min_30min_ym: str | None = None) -> dict:
         'neg_ctrl_cols': core.NEG_CTRL_COLS,
         'jepx': jepx_meta,
         'fetch_status': fetch_status,
+        'overseas': overseas_meta,
     }
     _write_json(data_dir / 'meta.json', meta)
 

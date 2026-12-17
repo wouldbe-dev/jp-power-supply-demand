@@ -1,0 +1,229 @@
+{
+  "updated_at_jst": "2026-12-17 14:35:48 JST",
+  "elapsed_sec": 64.8,
+  "eia_configured": false,
+  "results": {
+    "caiso": {
+      "status": "ok",
+      "new": 2,
+      "updated": 0,
+      "unchanged": 0,
+      "rows": 1435,
+      "errors": 0
+    },
+    "energy_charts": {
+      "eu": {
+        "status": "ok",
+        "new": 2,
+        "updated": 0,
+        "unchanged": 0,
+        "rows": 725
+      },
+      "de": {
+        "status": "ok",
+        "new": 2,
+        "updated": 0,
+        "unchanged": 0,
+        "rows": 1451
+      },
+      "fr": {
+        "status": "ok",
+        "new": 2,
+        "updated": 0,
+        "unchanged": 0,
+        "rows": 1450
+      },
+      "es": {
+        "status": "ok",
+        "new": 2,
+        "updated": 0,
+        "unchanged": 0,
+        "rows": 1447
+      },
+      "uk": {
+        "status": "ok",
+        "new": 2,
+        "updated": 0,
+        "unchanged": 0,
+        "rows": 1438
+      }
+    },
+    "ember": {
+      "us_monthly": {
+        "status": "new",
+        "months": 310,
+        "added": 310,
+        "updated": 0
+      },
+      "af_za": {
+        "status": "new",
+        "months": 104,
+        "added": 104,
+        "updated": 0
+      },
+      "af_ke": {
+        "status": "new",
+        "months": 93,
+        "added": 93,
+        "updated": 0
+      },
+      "af_eg": {
+        "status": "new",
+        "months": 126,
+        "added": 126,
+        "updated": 0
+      },
+      "af_ma": {
+        "status": "new",
+        "months": 120,
+        "added": 120,
+        "updated": 0
+      },
+      "af_ng": {
+        "status": "new",
+        "months": 92,
+        "added": 92,
+        "updated": 0
+      },
+      "af_tn": {
+        "status": "new",
+        "months": 78,
+        "added": 78,
+        "updated": 0
+      }
+    },
+    "eia": {
+      "status": "skipped_no_key"
+    }
+  },
+  "latest": {
+    "caiso": {
+      "name": "🇺🇸 CAISO（カリフォルニア）",
+      "group": "米国",
+      "resolution": "30min",
+      "first_date": "2026-11-17",
+      "last_date": "2026-12-16 21:00",
+      "rows": 1435
+    },
+    "us48": {
+      "name": "🇺🇸 全米 US48（EIA・1時間値）",
+      "group": "米国",
+      "resolution": "1h",
+      "first_date": null,
+      "last_date": null,
+      "rows": 0
+    },
+    "pjm": {
+      "name": "🇺🇸 PJM（米国東部・1時間値）",
+      "group": "米国",
+      "resolution": "1h",
+      "first_date": null,
+      "last_date": null,
+      "rows": 0
+    },
+    "ercot": {
+      "name": "🇺🇸 ERCOT（テキサス・1時間値）",
+      "group": "米国",
+      "resolution": "1h",
+      "first_date": null,
+      "last_date": null,
+      "rows": 0
+    },
+    "us_monthly": {
+      "name": "🇺🇸 米国全体（月次・Ember）",
+      "group": "米国",
+      "resolution": "monthly",
+      "first_date": "2001-01-01",
+      "last_date": "2026-10",
+      "rows": 310
+    },
+    "eu": {
+      "name": "🇪🇺 EU全体（ENTSO-E）",
+      "group": "欧州 ENTSO-E",
+      "resolution": "1h",
+      "first_date": "2026-11-16",
+      "last_date": "2026-12-17 03:00",
+      "rows": 725
+    },
+    "de": {
+      "name": "🇩🇪 ドイツ（ENTSO-E）",
+      "group": "欧州 ENTSO-E",
+      "resolution": "30min",
+      "first_date": "2026-11-16",
+      "last_date": "2026-12-17 04:00",
+      "rows": 1451
+    },
+    "fr": {
+      "name": "🇫🇷 フランス（ENTSO-E）",
+      "group": "欧州 ENTSO-E",
+      "resolution": "30min",
+      "first_date": "2026-11-16",
+      "last_date": "2026-12-17 03:30",
+      "rows": 1450
+    },
+    "es": {
+      "name": "🇪🇸 スペイン（ENTSO-E）",
+      "group": "欧州 ENTSO-E",
+      "resolution": "30min",
+      "first_date": "2026-11-16",
+      "last_date": "2026-12-17 02:00",
+      "rows": 1447
+    },
+    "uk": {
+      "name": "🇬🇧 イギリス（Energy-Charts）",
+      "group": "欧州 ENTSO-E",
+      "resolution": "30min",
+      "first_date": "2026-11-17",
+      "last_date": "2026-12-16 22:30",
+      "rows": 1438
+    },
+    "af_za": {
+      "name": "🇿🇦 南アフリカ（月次・Ember）",
+      "group": "アフリカ",
+      "resolution": "monthly",
+      "first_date": "2018-01-01",
+      "last_date": "2026-08",
+      "rows": 104
+    },
+    "af_ke": {
+      "name": "🇰🇪 ケニア（月次・Ember）",
+      "group": "アフリカ",
+      "resolution": "monthly",
+      "first_date": "2019-01-01",
+      "last_date": "2026-09",
+      "rows": 93
+    },
+    "af_eg": {
+      "name": "🇪🇬 エジプト（月次・Ember）",
+      "group": "アフリカ",
+      "resolution": "monthly",
+      "first_date": "2016-01-01",
+      "last_date": "2026-06",
+      "rows": 126
+    },
+    "af_ma": {
+      "name": "🇲🇦 モロッコ（月次・Ember）",
+      "group": "アフリカ",
+      "resolution": "monthly",
+      "first_date": "2016-07-01",
+      "last_date": "2026-06",
+      "rows": 120
+    },
+    "af_ng": {
+      "name": "🇳🇬 ナイジェリア（月次・Ember）",
+      "group": "アフリカ",
+      "resolution": "monthly",
+      "first_date": "2019-01-01",
+      "last_date": "2026-08",
+      "rows": 92
+    },
+    "af_tn": {
+      "name": "🇹🇳 チュニジア（月次・Ember）",
+      "group": "アフリカ",
+      "resolution": "monthly",
+      "first_date": "2020-01-01",
+      "last_date": "2026-06",
+      "rows": 78
+    }
+  }
+}

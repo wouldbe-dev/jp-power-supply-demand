@@ -1,0 +1,121 @@
+"""
+海外電力需給データ 日次自動取得スクリプト
+========================================
+CAISO・ENTSO-E（Energy-Charts）・アフリカ/米国月次（Ember）・米国EIA（キー設定時）を
+データ消失保護マージ付きで power_data/overseas/ へ保存し、
+power_data/overseas/fetch_status.json を更新する。
+
+使い方:
+    python update_overseas.py                  # 全ソース（EIAはEIA_API_KEY設定時のみ）
+    python update_overseas.py --skip-ember     # Ember月次CSVをスキップ
+    python update_overseas.py --days 14        # 高解像度データの遡り日数を指定
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+
+BASE_DIR = Path(__file__).resolve().parent
+os.chdir(BASE_DIR)
+sys.path.insert(0, str(BASE_DIR))
+
+import power_core as core
+import overseas_core as ocore
+
+
+def _inspect_overseas_latest() -> dict:
+    info = {}
+    for region, cfg in ocore.OVERSEAS_REGIONS.items():
+        df = ocore.load_overseas_region(region)
+        if df is not None and not df.empty:
+            info[region] = {
+                'name': cfg['name'],
+                'group': cfg['group'],
+                'resolution': cfg['resolution'],
+                'first_date': df.index.min().strftime('%Y-%m-%d'),
+                'last_date': df.index.max().strftime('%Y-%m-%d %H:%M') if cfg['resolution'] != 'monthly' else df.index.max().strftime('%Y-%m'),
+                'rows': int(len(df)),
+            }
+        else:
+            info[region] = {
+                'name': cfg['name'],
+                'group': cfg['group'],
+                'resolution': cfg['resolution'],
+                'first_date': None,
+                'last_date': None,
+                'rows': 0,
+            }
+    return info
+
+
+def main():
+    ap = argparse.ArgumentParser(description='海外電力需給データ 日次自動取得')
+    ap.add_argument('--days', type=int, default=10, help='既存データがある場合の遡り日数（既定10日）')
+    ap.add_argument('--initial-days', type=int, default=45, help='初回取得時の遡り日数（既定45日）')
+    ap.add_argument('--skip-caiso', action='store_true')
+    ap.add_argument('--skip-entsoe', action='store_true')
+    ap.add_argument('--skip-ember', action='store_true')
+    ap.add_argument('--skip-eia', action='store_true')
+    args = ap.parse_args()
+
+    started = core.now_jst()
+    print(f'=== 海外電力需給データ取得開始: {started:%Y-%m-%d %H:%M:%S %Z} ===', flush=True)
+    log = lambda s: print(s, flush=True)
+
+    results = {}
+    if not args.skip_caiso:
+        results['caiso'] = ocore.fetch_caiso(days_back=args.days, initial_days=min(args.initial_days, 35), log_cb=log)
+    if not args.skip_entsoe:
+        results['energy_charts'] = ocore.fetch_energy_charts(days_back=args.days, initial_days=args.initial_days, log_cb=log)
+    if not args.skip_ember:
+        results['ember'] = ocore.fetch_ember_monthly(log_cb=log)
+    if not args.skip_eia:
+        results['eia'] = ocore.fetch_eia(days_back=args.days, initial_days=args.initial_days, log_cb=log)
+
+    latest = _inspect_overseas_latest()
+    finished = core.now_jst()
+    status_doc = {
+        'updated_at_jst': finished.strftime('%Y-%m-%d %H:%M:%S JST'),
+        'elapsed_sec': round((finished - started).total_seconds(), 1),
+        'eia_configured': bool((os.environ.get('EIA_API_KEY') or '').strip()),
+        'results': results,
+        'latest': latest,
+    }
+    ocore.OVERSEAS_DIR.mkdir(parents=True, exist_ok=True)
+    status_path = ocore.OVERSEAS_DIR / 'fetch_status.json'
+    core._atomic_write_text(
+        status_path,
+        json.dumps(status_doc, ensure_ascii=False, indent=2) + '\n',
+        encoding='utf-8',
+    )
+    print(f'✅ 海外データステータス保存: {status_path}', flush=True)
+
+    summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary_path:
+        lines = [
+            f"\n### 🌍 海外電力需給データ取得結果 ({status_doc['updated_at_jst']})",
+            '',
+            '| 地域 | 粒度 | 最新データ | レコード数 |',
+            '|---|---|---|---|',
+        ]
+        for rkey, m in latest.items():
+            if m['rows'] > 0:
+                lines.append(f"| {m['name']} | `{m['resolution']}` | `{m['last_date']}` | {m['rows']:,} |")
+        if not status_doc['eia_configured']:
+            lines.append('\n> ℹ️ 全米(US48)・PJM・ERCOT（1時間値）は GitHub Secrets に無料 `EIA_API_KEY` を設定すると自動有効化されます。')
+        with open(summary_path, 'a', encoding='utf-8') as f:
+            f.write('\n'.join(lines) + '\n')
+
+
+if __name__ == '__main__':
+    main()

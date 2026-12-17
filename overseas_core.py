@@ -1,0 +1,836 @@
+"""
+海外電力需給データ 共通取得・パースモジュール（Dash非依存）
+==========================================================
+以下の海外グリッドデータを統一スキーマ（日本版と共通の電源種別名・MW単位）で
+データ消失保護マージ付きで power_data/overseas/ へ自動蓄積する。
+
+対応データ源:
+  1. CAISO Today's Outlook（APIキー不要・5分→30分値・大型蓄電池含む）
+  2. ENTSO-E via Fraunhofer ISE Energy-Charts API（APIキー不要・15分〜1h値＋EUR/MWhスポット価格）
+     - EU全体(eu), ドイツ(de), フランス(fr), スペイン(es), イギリス(uk)
+  3. Ember Monthly Global CSV（APIキー不要・2016〜最新月の月次平均MW）
+     - アフリカ主要6か国: 南アフリカ, ケニア, エジプト, モロッコ, ナイジェリア, チュニジア
+     - 米国全体（月次フォールバック: EIAキー未設定でも全米の長期推移を表示可能）
+  4. 米国 EIA API v2（環境変数 EIA_API_KEY 設定時に自動有効化・1時間値）
+     - 全米(US48), PJM, ERCOT
+"""
+
+from __future__ import annotations
+
+import calendar
+import io
+import json
+import os
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import requests
+
+import power_core as core
+
+OVERSEAS_DIR = core.SAVE_DIR / 'overseas'
+
+# 統一CSV列（日本版の COLS_ORDER に対応＋海外スポット価格）
+OVERSEAS_COLS = [
+    '需要', '火力', '原子力', '水力', '太陽光', '風力', 'バイオマス', '地熱',
+    '揚水発電', '揚水動力', '蓄電池放電', '蓄電池充電', '連系線移入', '連系線移出',
+    'その他', '価格',
+]
+
+# 地域メタ定義
+OVERSEAS_REGIONS = {
+    # ── 米国 ──
+    'caiso': {
+        'name': '🇺🇸 CAISO（カリフォルニア）',
+        'group': '米国',
+        'source': 'caiso',
+        'resolution': '30min',
+        'tz_label': 'PT（米国太平洋時間）',
+        'price_unit': None,
+        'note': '5分値を30分平均化（大型蓄電池の充放電を含む）',
+    },
+    'us48': {
+        'name': '🇺🇸 全米 US48（EIA・1時間値）',
+        'group': '米国',
+        'source': 'eia',
+        'respondent': 'US48',
+        'resolution': '1h',
+        'tz_label': 'UTC',
+        'price_unit': None,
+        'note': 'EIA API v2（要無料 EIA_API_KEY）',
+    },
+    'pjm': {
+        'name': '🇺🇸 PJM（米国東部・1時間値）',
+        'group': '米国',
+        'source': 'eia',
+        'respondent': 'PJM',
+        'resolution': '1h',
+        'tz_label': 'UTC',
+        'price_unit': None,
+        'note': 'EIA API v2（要無料 EIA_API_KEY）',
+    },
+    'ercot': {
+        'name': '🇺🇸 ERCOT（テキサス・1時間値）',
+        'group': '米国',
+        'source': 'eia',
+        'respondent': 'ERCO',
+        'resolution': '1h',
+        'tz_label': 'UTC',
+        'price_unit': None,
+        'note': 'EIA API v2（要無料 EIA_API_KEY）',
+    },
+    'us_monthly': {
+        'name': '🇺🇸 米国全体（月次・Ember）',
+        'group': '米国',
+        'source': 'ember',
+        'ember_area': 'United States',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'Ember月次発電量(TWh)を月次平均MWに換算',
+    },
+    # ── 欧州 (ENTSO-E / Energy-Charts) ──
+    'eu': {
+        'name': '🇪🇺 EU全体（ENTSO-E）',
+        'group': '欧州 ENTSO-E',
+        'source': 'energy_charts',
+        'country': 'eu',
+        'bzn': None,
+        'resolution': '1h',
+        'tz_label': 'UTC',
+        'price_unit': None,
+        'note': 'Energy-Charts API（ENTSO-E集計）',
+    },
+    'de': {
+        'name': '🇩🇪 ドイツ（ENTSO-E）',
+        'group': '欧州 ENTSO-E',
+        'source': 'energy_charts',
+        'country': 'de',
+        'bzn': 'DE-LU',
+        'resolution': '30min',
+        'tz_label': 'UTC',
+        'price_unit': 'EUR/MWh',
+        'note': '15分値を30分平均化＋前日スポット価格(DE-LU)',
+    },
+    'fr': {
+        'name': '🇫🇷 フランス（ENTSO-E）',
+        'group': '欧州 ENTSO-E',
+        'source': 'energy_charts',
+        'country': 'fr',
+        'bzn': 'FR',
+        'resolution': '30min',
+        'tz_label': 'UTC',
+        'price_unit': 'EUR/MWh',
+        'note': '15分値を30分平均化＋前日スポット価格(FR)',
+    },
+    'es': {
+        'name': '🇪🇸 スペイン（ENTSO-E）',
+        'group': '欧州 ENTSO-E',
+        'source': 'energy_charts',
+        'country': 'es',
+        'bzn': 'ES',
+        'resolution': '30min',
+        'tz_label': 'UTC',
+        'price_unit': 'EUR/MWh',
+        'note': '15分値を30分平均化＋前日スポット価格(ES)',
+    },
+    'uk': {
+        'name': '🇬🇧 イギリス（Energy-Charts）',
+        'group': '欧州 ENTSO-E',
+        'source': 'energy_charts',
+        'country': 'uk',
+        'bzn': None,
+        'resolution': '30min',
+        'tz_label': 'UTC',
+        'price_unit': None,
+        'note': 'Energy-Charts API（30分値）',
+    },
+    # ── アフリカ (Ember 月次) ──
+    'af_za': {
+        'name': '🇿🇦 南アフリカ（月次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember',
+        'ember_area': 'South Africa',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'アフリカ最大系統（石炭中心＋太陽光・風力拡大）',
+    },
+    'af_ke': {
+        'name': '🇰🇪 ケニア（月次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember',
+        'ember_area': 'Kenya',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': '世界有数の地熱・再エネ大国（※地熱はOther renewables由来）',
+    },
+    'af_eg': {
+        'name': '🇪🇬 エジプト（月次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember',
+        'ember_area': 'Egypt',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': '天然ガス主体＋水力・太陽光/風力拡大',
+    },
+    'af_ma': {
+        'name': '🇲🇦 モロッコ（月次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember',
+        'ember_area': 'Morocco',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': '石炭＋大型風力・太陽光の導入が急速進展',
+    },
+    'af_ng': {
+        'name': '🇳🇬 ナイジェリア（月次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember',
+        'ember_area': 'Nigeria',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'ガス火力＋水力が中心',
+    },
+    'af_tn': {
+        'name': '🇹🇳 チュニジア（月次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember',
+        'ember_area': 'Tunisia',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': '天然ガス中心＋再エネ導入期',
+    },
+}
+
+
+# ══════════════════════════════════════════════════════════
+# 統一CSV 保護マージ保存・読み込み
+# ══════════════════════════════════════════════════════════
+
+def _safe_merge_df_to_csv(path: Path, new_df: pd.DataFrame) -> tuple[str, dict]:
+    """統一スキーマ(DatetimeIndex + OVERSEAS_COLS)のDataFrameを既存CSVへ保護マージ保存する。
+    既存の日時行が新データに無くても決して削除せず、有効値のある新行で追記・更新する。
+    """
+    if new_df is None or new_df.empty:
+        return 'protected_empty', {'added': 0, 'updated': 0}
+
+    new_df = new_df.copy()
+    new_df = new_df[new_df.index.notna()]
+    new_df = new_df.dropna(how='all')
+    if new_df.empty:
+        return 'protected_empty', {'added': 0, 'updated': 0}
+
+    use_cols = [c for c in OVERSEAS_COLS if c in new_df.columns]
+    new_df = new_df[use_cols].sort_index()
+    new_df = new_df[~new_df.index.duplicated(keep='last')]
+
+    if path.exists() and path.stat().st_size > 20:
+        try:
+            old_df = pd.read_csv(path, index_col=0, parse_dates=True, encoding='utf-8-sig')
+            old_df = old_df[old_df.index.notna()].sort_index()
+            old_df = old_df[~old_df.index.duplicated(keep='last')]
+        except Exception:
+            old_df = pd.DataFrame()
+    else:
+        old_df = pd.DataFrame()
+
+    if old_df.empty:
+        out_df = new_df.round(2)
+        out_df.index.name = 'DATETIME'
+        buf = io.StringIO()
+        out_df.to_csv(buf, lineterminator='\n')
+        core._atomic_write_text(path, buf.getvalue(), encoding='utf-8-sig')
+        return 'new', {'added': int(len(out_df)), 'updated': 0}
+
+    all_cols = [c for c in OVERSEAS_COLS if c in set(old_df.columns) | set(new_df.columns)]
+    old_aligned = old_df.reindex(columns=all_cols)
+    new_aligned = new_df.reindex(columns=all_cols)
+
+    # new_aligned の非NaN値で old_aligned を上書きしつつ、oldのみにある行は必ず保持する
+    merged = new_aligned.combine_first(old_aligned).sort_index()
+    merged = merged[~merged.index.duplicated(keep='last')].round(2)
+    merged.index.name = 'DATETIME'
+
+    old_cmp = old_aligned.reindex(index=merged.index).round(2)
+    added = int(len(merged.index.difference(old_df.index)))
+    # 値の変化有無をチェック
+    changed_mask = (merged.fillna(-999999.123) != old_cmp.fillna(-999999.123)).any(axis=1)
+    total_changed = int(changed_mask.sum())
+    if total_changed == 0 and len(merged) == len(old_df):
+        return 'unchanged', {'added': 0, 'updated': 0}
+
+    buf = io.StringIO()
+    merged.to_csv(buf, lineterminator='\n')
+    core._atomic_write_text(path, buf.getvalue(), encoding='utf-8-sig')
+    return 'updated', {'added': added, 'updated': max(0, total_changed - added)}
+
+
+def _save_monthly_partitioned(region: str, df: pd.DataFrame) -> dict:
+    """高解像度DataFrameを power_data/overseas/<region>/<YYYY-MM>.csv へ月別保護マージ保存。"""
+    if df is None or df.empty:
+        return {'new': 0, 'updated': 0, 'unchanged': 0}
+    rdir = OVERSEAS_DIR / region
+    rdir.mkdir(parents=True, exist_ok=True)
+    res = {'new': 0, 'updated': 0, 'unchanged': 0}
+    for ym, grp in df.groupby(df.index.strftime('%Y-%m')):
+        st, _ = _safe_merge_df_to_csv(rdir / f'{ym}.csv', grp)
+        if st == 'new':
+            res['new'] += 1
+        elif st == 'updated':
+            res['updated'] += 1
+        else:
+            res['unchanged'] += 1
+    return res
+
+
+def load_overseas_region(region: str) -> pd.DataFrame | None:
+    """保存済みの海外地域CSVをすべて読み込んで統一DataFrameとして返す。"""
+    info = OVERSEAS_REGIONS.get(region)
+    if not info:
+        return None
+    if info['source'] == 'ember':
+        p = OVERSEAS_DIR / 'ember' / f'{region}.csv'
+        if not p.exists():
+            return None
+        try:
+            df = pd.read_csv(p, index_col=0, parse_dates=True, encoding='utf-8-sig')
+            return df[df.index.notna()].dropna(how='all').sort_index()
+        except Exception:
+            return None
+
+    rdir = OVERSEAS_DIR / region
+    if not rdir.exists():
+        return None
+    files = sorted(rdir.glob('*.csv'))
+    if not files:
+        return None
+    dfs = []
+    for p in files:
+        try:
+            d = pd.read_csv(p, index_col=0, parse_dates=True, encoding='utf-8-sig')
+            if not d.empty:
+                dfs.append(d)
+        except Exception:
+            continue
+    if not dfs:
+        return None
+    df_all = pd.concat(dfs).sort_index()
+    df_all = df_all[~df_all.index.duplicated(keep='last')]
+    return df_all[df_all.index.notna()].dropna(how='all')
+
+
+# ══════════════════════════════════════════════════════════
+# 1. CAISO Today's Outlook（APIキー不要・5分→30分値）
+# ══════════════════════════════════════════════════════════
+
+def _fetch_caiso_day(target_date: date, is_today: bool, sess: requests.Session) -> pd.DataFrame | None:
+    if is_today:
+        u_fuel = f'https://www.caiso.com/outlook/current/fuelsource.csv?_={int(time.time())}'
+        u_dem = f'https://www.caiso.com/outlook/current/demand.csv?_={int(time.time())}'
+    else:
+        ymd = target_date.strftime('%Y%m%d')
+        u_fuel = f'https://www.caiso.com/outlook/history/{ymd}/fuelsource.csv'
+        u_dem = f'https://www.caiso.com/outlook/history/{ymd}/demand.csv'
+
+    r_f = core._request_with_retry('GET', u_fuel, headers=core.DL_HEADERS, timeout=30, max_retries=2, session=sess)
+    if not core._is_valid_csv(r_f.text):
+        return None
+    df_f = pd.read_csv(io.StringIO(r_f.text))
+    if 'Time' not in df_f.columns:
+        return None
+
+    # 24:00 や 00:00 の重複末尾行を安全に処理
+    df_f = df_f[df_f['Time'].astype(str).str.match(r'^\d{1,2}:\d{2}$', na=False)].copy()
+    if df_f.empty:
+        return None
+    # 末尾に翌日00:00が重複している場合は除外
+    if len(df_f) > 1 and str(df_f.iloc[-1]['Time']).strip() == '00:00':
+        df_f = df_f.iloc[:-1]
+    base_str = target_date.strftime('%Y-%m-%d')
+    df_f['_dt'] = pd.to_datetime(base_str + ' ' + df_f['Time'].astype(str).str.strip(), errors='coerce')
+    df_f = df_f[df_f['_dt'].notna()].set_index('_dt').drop(columns=['Time'], errors='ignore')
+    for c in df_f.columns:
+        df_f[c] = pd.to_numeric(df_f[c], errors='coerce')
+
+    # 需要CSVも取得（取れなくても電源合計で代替せずNaNのまま許容）
+    dem_s = None
+    try:
+        r_d = core._request_with_retry('GET', u_dem, headers=core.DL_HEADERS, timeout=30, max_retries=2, session=sess)
+        if core._is_valid_csv(r_d.text):
+            df_d = pd.read_csv(io.StringIO(r_d.text))
+            if 'Time' in df_d.columns and 'Current demand' in df_d.columns:
+                df_d = df_d[df_d['Time'].astype(str).str.match(r'^\d{1,2}:\d{2}$', na=False)].copy()
+                if len(df_d) > 1 and str(df_d.iloc[-1]['Time']).strip() == '00:00':
+                    df_d = df_d.iloc[:-1]
+                df_d['_dt'] = pd.to_datetime(base_str + ' ' + df_d['Time'].astype(str).str.strip(), errors='coerce')
+                df_d = df_d[df_d['_dt'].notna()].set_index('_dt')
+                dem_s = pd.to_numeric(df_d['Current demand'], errors='coerce')
+    except Exception:
+        pass
+
+    out = pd.DataFrame(index=df_f.index)
+    if dem_s is not None:
+        out['需要'] = dem_s.reindex(df_f.index)
+    out['火力'] = df_f[[c for c in ('Natural Gas', 'Coal') if c in df_f.columns]].sum(axis=1, min_count=1)
+    if 'Nuclear' in df_f.columns:
+        out['原子力'] = df_f['Nuclear']
+    hydro_cols = [c for c in ('Large Hydro', 'Small hydro') if c in df_f.columns]
+    if hydro_cols:
+        out['水力'] = df_f[hydro_cols].sum(axis=1, min_count=1)
+    if 'Solar' in df_f.columns:
+        out['太陽光'] = df_f['Solar'].clip(lower=0)
+    if 'Wind' in df_f.columns:
+        out['風力'] = df_f['Wind'].clip(lower=0)
+    bio_cols = [c for c in ('Biomass', 'Biogas') if c in df_f.columns]
+    if bio_cols:
+        out['バイオマス'] = df_f[bio_cols].sum(axis=1, min_count=1)
+    if 'Geothermal' in df_f.columns:
+        out['地熱'] = df_f['Geothermal']
+    if 'Batteries' in df_f.columns:
+        out['蓄電池放電'] = df_f['Batteries'].clip(lower=0)
+        out['蓄電池充電'] = df_f['Batteries'].clip(upper=0)
+    if 'Imports' in df_f.columns:
+        out['連系線移入'] = df_f['Imports'].clip(lower=0)
+        out['連系線移出'] = df_f['Imports'].clip(upper=0)
+    if 'Other' in df_f.columns:
+        out['その他'] = df_f['Other']
+
+    # 5分値 → 30分平均に揃える
+    out_30 = out.resample('30min').mean().dropna(how='all')
+    # 需要が欠損している行があれば供給合計で補完せずそのまま（通常はCurrent demandが入る）
+    return out_30
+
+
+def fetch_caiso(days_back: int = 10, initial_days: int = 35, log_cb=None) -> dict:
+    """CAISO Today's Outlookから直近N日分を取得し30分値で月別保存する。"""
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    rdir = OVERSEAS_DIR / 'caiso'
+    has_existing = rdir.exists() and any(rdir.glob('*.csv'))
+    lookback = days_back if has_existing else initial_days
+
+    # 米国太平洋時間(UTC-8)基準の今日
+    pt_today = (datetime.now(timezone.utc) - timedelta(hours=8)).date()
+    sess = requests.Session()
+    parts = []
+    errors = 0
+    try:
+        for delta in range(lookback - 1, -1, -1):
+            td = pt_today - timedelta(days=delta)
+            is_today = (delta == 0)
+            try:
+                d = _fetch_caiso_day(td, is_today=is_today, sess=sess)
+                if d is not None and not d.empty:
+                    parts.append(d)
+            except requests.HTTPError as e:
+                code = e.response.status_code if e.response is not None else 0
+                if code != 404:
+                    errors += 1
+                    log(f'[CAISO] {td} ❌ HTTP {code}')
+            except Exception as e:
+                errors += 1
+                log(f'[CAISO] {td} ❌ {str(e)[:80]}')
+            time.sleep(0.25)
+    finally:
+        sess.close()
+
+    if not parts:
+        log('[CAISO] ⚠ 取得データなし')
+        return {'status': 'error', 'errors': errors}
+
+    df_all = pd.concat(parts).sort_index()
+    df_all = df_all[~df_all.index.duplicated(keep='last')]
+    res = _save_monthly_partitioned('caiso', df_all)
+    log(f'[CAISO] ✅ 保存完了 (新規{res["new"]}月 更新{res["updated"]}月 変更なし{res["unchanged"]}月 / {len(df_all)}行)')
+    return {'status': 'ok', **res, 'rows': int(len(df_all)), 'errors': errors}
+
+
+# ══════════════════════════════════════════════════════════
+# 2. ENTSO-E via Energy-Charts API（APIキー不要・15分〜1h値＋価格）
+# ══════════════════════════════════════════════════════════
+
+def _fetch_energy_charts_region(
+    region: str,
+    country: str,
+    bzn: str | None,
+    resolution: str,
+    start_d: date,
+    end_d: date,
+    sess: requests.Session,
+) -> pd.DataFrame | None:
+    u = f'https://api.energy-charts.info/public_power?country={country}&start={start_d:%Y-%m-%d}&end={end_d:%Y-%m-%d}'
+    r = core._request_with_retry('GET', u, headers=core.DL_HEADERS, timeout=45, max_retries=3, session=sess)
+    j = r.json()
+    ts_list = j.get('unix_seconds') or []
+    ptypes = j.get('production_types') or []
+    if not ts_list or not ptypes:
+        return None
+
+    idx = pd.to_datetime(ts_list, unit='s', utc=True).tz_localize(None)
+    raw = pd.DataFrame(index=idx)
+    for item in ptypes:
+        name = item.get('name', '')
+        vals = item.get('data') or []
+        if len(vals) == len(idx):
+            raw[name] = pd.to_numeric(vals, errors='coerce')
+
+    def _sum_cols(names: list[str]) -> pd.Series | None:
+        hit = [c for c in names if c in raw.columns]
+        if not hit:
+            return None
+        return raw[hit].sum(axis=1, min_count=1)
+
+    out = pd.DataFrame(index=idx)
+    if 'Load' in raw.columns:
+        out['需要'] = raw['Load']
+    fossil = _sum_cols([
+        'Fossil brown coal / lignite', 'Fossil hard coal', 'Fossil oil',
+        'Fossil gas', 'Fossil coal-derived gas', 'Fossil peat', 'Fossil oil shale',
+    ])
+    if fossil is not None:
+        out['火力'] = fossil
+    if 'Nuclear' in raw.columns:
+        out['原子力'] = raw['Nuclear']
+    hydro = _sum_cols(['Hydro Run-of-River', 'Hydro water reservoir'])
+    if hydro is not None:
+        out['水力'] = hydro
+    if 'Solar' in raw.columns:
+        out['太陽光'] = raw['Solar'].clip(lower=0)
+    wind = _sum_cols(['Wind onshore', 'Wind offshore'])
+    if wind is not None:
+        out['風力'] = wind.clip(lower=0)
+    if 'Biomass' in raw.columns:
+        out['バイオマス'] = raw['Biomass']
+    if 'Geothermal' in raw.columns:
+        out['地熱'] = raw['Geothermal']
+    if 'Hydro pumped storage' in raw.columns:
+        out['揚水発電'] = raw['Hydro pumped storage'].clip(lower=0)
+    if 'Hydro pumped storage consumption' in raw.columns:
+        out['揚水動力'] = -raw['Hydro pumped storage consumption'].abs()
+    if 'Battery' in raw.columns:
+        out['蓄電池放電'] = raw['Battery'].clip(lower=0)
+    if 'Battery Consumption' in raw.columns:
+        out['蓄電池充電'] = -raw['Battery Consumption'].abs()
+    if 'Cross border electricity trading' in raw.columns:
+        cb = raw['Cross border electricity trading']
+        out['連系線移入'] = cb.clip(lower=0)
+        out['連系線移出'] = cb.clip(upper=0)
+    other = _sum_cols(['Others', 'Waste', 'Other renewables'])
+    if other is not None:
+        out['その他'] = other
+
+    # スポット価格（EUR/MWh）も取得
+    if bzn:
+        time.sleep(1.0)
+        try:
+            up = f'https://api.energy-charts.info/price?bzn={bzn}&start={start_d:%Y-%m-%d}&end={end_d:%Y-%m-%d}'
+            rp = core._request_with_retry('GET', up, headers=core.DL_HEADERS, timeout=45, max_retries=2, session=sess)
+            jp = rp.json()
+            pts_p = jp.get('unix_seconds') or []
+            pvals = jp.get('price') or []
+            if pts_p and len(pts_p) == len(pvals):
+                p_idx = pd.to_datetime(pts_p, unit='s', utc=True).tz_localize(None)
+                p_s = pd.Series(pd.to_numeric(pvals, errors='coerce'), index=p_idx)
+                p_s = p_s[~p_s.index.duplicated(keep='last')]
+                # 15分・30分・1時間差を吸収するためリサンプル後に結合
+                freq = '30min' if resolution == '30min' else '1h'
+                out = out.resample(freq).mean()
+                out['価格'] = p_s.resample(freq).mean().reindex(out.index)
+                return out.dropna(how='all')
+        except Exception:
+            pass
+
+    freq = '30min' if resolution == '30min' else '1h'
+    return out.resample(freq).mean().dropna(how='all')
+
+
+def fetch_energy_charts(days_back: int = 10, initial_days: int = 60, log_cb=None) -> dict:
+    """ENTSO-E主要国（EU/DE/FR/ES/UK）をEnergy-Charts APIから取得して月別保存。"""
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    utc_today = datetime.now(timezone.utc).date()
+    sess = requests.Session()
+    results = {}
+    try:
+        for region, cfg in OVERSEAS_REGIONS.items():
+            if cfg['source'] != 'energy_charts':
+                continue
+            rdir = OVERSEAS_DIR / region
+            has_existing = rdir.exists() and any(rdir.glob('*.csv'))
+            lookback = days_back if has_existing else initial_days
+            start_d = utc_today - timedelta(days=lookback)
+            end_d = utc_today
+            log(f'[ENTSO-E:{region.upper()}] 取得中 ({start_d} 〜 {end_d}) ...')
+            try:
+                df = _fetch_energy_charts_region(
+                    region, cfg['country'], cfg.get('bzn'), cfg['resolution'],
+                    start_d, end_d, sess,
+                )
+                if df is None or df.empty:
+                    log(f'[ENTSO-E:{region.upper()}] ⚠ データなし')
+                    results[region] = {'status': 'empty'}
+                else:
+                    res = _save_monthly_partitioned(region, df)
+                    log(f'[ENTSO-E:{region.upper()}] ✅ 保存 (新規{res["new"]}月 更新{res["updated"]}月 変更なし{res["unchanged"]}月)')
+                    results[region] = {'status': 'ok', **res, 'rows': int(len(df))}
+            except Exception as e:
+                log(f'[ENTSO-E:{region.upper()}] ❌ {str(e)[:100]}')
+                results[region] = {'status': 'error', 'detail': str(e)[:100]}
+            # Energy-Chartsのレート制限に配慮して適度に待機
+            time.sleep(2.0)
+    finally:
+        sess.close()
+    return results
+
+
+# ══════════════════════════════════════════════════════════
+# 3. Ember Monthly Global CSV（アフリカ6か国＋米国月次・APIキー不要）
+# ══════════════════════════════════════════════════════════
+
+EMBER_MONTHLY_URL = 'https://files.ember-energy.org/public-downloads/generation/outputs/release_generation_monthly_global.csv'
+
+
+def fetch_ember_monthly(log_cb=None) -> dict:
+    """Ember公式グローバル月次CSVからアフリカ6か国＋米国月次を抽出し、
+    月次平均MW（= TWh × 10^6 ÷ (日数×24)）に変換して保護マージ保存する。
+    """
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    target_map = {
+        cfg['ember_area']: region
+        for region, cfg in OVERSEAS_REGIONS.items()
+        if cfg['source'] == 'ember'
+    }
+    log(f'[Ember] 月次グローバルCSV取得中 ({len(target_map)}地域対象) ...')
+    try:
+        r = core._request_with_retry('GET', EMBER_MONTHLY_URL, headers=core.DL_HEADERS, timeout=90, max_retries=3)
+        df = pd.read_csv(
+            io.BytesIO(r.content),
+            usecols=['Area', 'Date', 'Electricity source', 'Generation (TWh)'],
+        )
+    except Exception as e:
+        log(f'[Ember] ❌ ダウンロード失敗: {str(e)[:100]}')
+        return {'status': 'error', 'detail': str(e)[:100]}
+
+    df = df[df['Area'].isin(target_map.keys())].copy()
+    df['Generation (TWh)'] = pd.to_numeric(df['Generation (TWh)'], errors='coerce')
+
+    ember_dir = OVERSEAS_DIR / 'ember'
+    ember_dir.mkdir(parents=True, exist_ok=True)
+    results = {}
+
+    for area_name, region in target_map.items():
+        sub = df[df['Area'] == area_name]
+        if sub.empty:
+            results[region] = {'status': 'empty'}
+            continue
+        piv = sub.pivot_table(
+            index='Date', columns='Electricity source', values='Generation (TWh)', aggfunc='first'
+        )
+        piv.index = pd.to_datetime(piv.index, errors='coerce')
+        piv = piv[piv.index.notna()].sort_index()
+        # TWh → 当月平均MW 換算係数: 1e6 / (days_in_month * 24)
+        hours = pd.Series(
+            [calendar.monthrange(ts.year, ts.month)[1] * 24.0 for ts in piv.index],
+            index=piv.index,
+        )
+        mw = piv.mul(1e6).div(hours, axis=0)
+
+        out = pd.DataFrame(index=mw.index)
+        if 'Demand' in mw.columns:
+            out['需要'] = mw['Demand']
+        elif 'Total generation' in mw.columns:
+            out['需要'] = mw['Total generation']
+
+        fossil_cols = [c for c in ('Coal', 'Gas', 'Other fossil') if c in mw.columns]
+        if fossil_cols:
+            out['火力'] = mw[fossil_cols].sum(axis=1, min_count=1)
+        if 'Nuclear' in mw.columns:
+            out['原子力'] = mw['Nuclear']
+        if 'Hydro' in mw.columns:
+            out['水力'] = mw['Hydro']
+        if 'Solar' in mw.columns:
+            out['太陽光'] = mw['Solar']
+        if 'Wind' in mw.columns:
+            out['風力'] = mw['Wind']
+        if 'Bioenergy' in mw.columns:
+            out['バイオマス'] = mw['Bioenergy']
+        if 'Other renewables' in mw.columns:
+            # ケニア等では地熱が Other renewables に分類される
+            out['地熱'] = mw['Other renewables']
+        if 'Net imports' in mw.columns:
+            ni = mw['Net imports']
+            out['連系線移入'] = ni.clip(lower=0)
+            out['連系線移出'] = ni.clip(upper=0)
+
+        st, detail = _safe_merge_df_to_csv(ember_dir / f'{region}.csv', out)
+        log(f'[Ember:{region}] {area_name} → {st} ({len(out)}か月)')
+        results[region] = {'status': st, 'months': int(len(out)), **detail}
+
+    return results
+
+
+# ══════════════════════════════════════════════════════════
+# 4. 米国 EIA API v2（EIA_API_KEY 設定時に自動有効化）
+# ══════════════════════════════════════════════════════════
+
+def _fetch_eia_respondent(
+    respondent: str,
+    api_key: str,
+    start_dt: datetime,
+    end_dt: datetime,
+    sess: requests.Session,
+) -> pd.DataFrame | None:
+    start_s = start_dt.strftime('%Y-%m-%dT%H')
+    end_s = end_dt.strftime('%Y-%m-%dT%H')
+
+    def _paged_get(endpoint: str, extra_params: dict) -> list[dict]:
+        rows = []
+        offset = 0
+        while True:
+            params = {
+                'api_key': api_key,
+                'frequency': 'hourly',
+                'data[0]': 'value',
+                'facets[respondent][]': respondent,
+                'start': start_s,
+                'end': end_s,
+                'sort[0][column]': 'period',
+                'sort[0][direction]': 'asc',
+                'offset': offset,
+                'length': 5000,
+                **extra_params,
+            }
+            r = core._request_with_retry('GET', endpoint, params=None, headers=core.DL_HEADERS, timeout=60, max_retries=3, session=sess) if False else None
+            # requests.Session.get with params
+            resp = sess.get(endpoint, params=params, headers=core.DL_HEADERS, timeout=60)
+            resp.raise_for_status()
+            chunk = resp.json().get('response', {}).get('data', [])
+            if not chunk:
+                break
+            rows.extend(chunk)
+            if len(chunk) < 5000:
+                break
+            offset += 5000
+            time.sleep(0.3)
+        return rows
+
+    fuel_rows = _paged_get('https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/', {})
+    if not fuel_rows:
+        return None
+    df_f = pd.DataFrame(fuel_rows)
+    df_f['value'] = pd.to_numeric(df_f['value'], errors='coerce')
+    piv = df_f.pivot_table(index='period', columns='fueltype', values='value', aggfunc='first')
+    piv.index = pd.to_datetime(piv.index, format='%Y-%m-%dT%H', errors='coerce')
+    piv = piv[piv.index.notna()].sort_index()
+
+    # 需要・連系線（region-data: D=Demand, TI=Total Interchange）
+    reg_rows = []
+    try:
+        reg_rows = _paged_get('https://api.eia.gov/v2/electricity/rto/region-data/data/', {})
+    except Exception:
+        pass
+
+    out = pd.DataFrame(index=piv.index)
+    if reg_rows:
+        df_r = pd.DataFrame(reg_rows)
+        df_r['value'] = pd.to_numeric(df_r['value'], errors='coerce')
+        rpiv = df_r.pivot_table(index='period', columns='type', values='value', aggfunc='first')
+        rpiv.index = pd.to_datetime(rpiv.index, format='%Y-%m-%dT%H', errors='coerce')
+        rpiv = rpiv[rpiv.index.notna()].sort_index()
+        if 'D' in rpiv.columns:
+            out['需要'] = rpiv['D'].reindex(out.index)
+        if 'TI' in rpiv.columns:
+            # EIAのTIは正=移出・負=移入のため符号を日本版（移入=正・移出=負）に揃える
+            ti = -rpiv['TI'].reindex(out.index)
+            out['連系線移入'] = ti.clip(lower=0)
+            out['連系線移出'] = ti.clip(upper=0)
+
+    def _sum_codes(codes: list[str]) -> pd.Series | None:
+        hit = [c for c in codes if c in piv.columns]
+        if not hit:
+            return None
+        return piv[hit].sum(axis=1, min_count=1)
+
+    fossil = _sum_codes(['NG', 'COL', 'OIL'])
+    if fossil is not None:
+        out['火力'] = fossil
+    if 'NUC' in piv.columns:
+        out['原子力'] = piv['NUC']
+    if 'WAT' in piv.columns:
+        out['水力'] = piv['WAT']
+    sun = _sum_codes(['SUN', 'SNB'])
+    if sun is not None:
+        out['太陽光'] = sun.clip(lower=0)
+    wnd = _sum_codes(['WND', 'WNB'])
+    if wnd is not None:
+        out['風力'] = wnd.clip(lower=0)
+    if 'GEO' in piv.columns:
+        out['地熱'] = piv['GEO']
+    if 'PS' in piv.columns:
+        out['揚水発電'] = piv['PS'].clip(lower=0)
+        out['揚水動力'] = piv['PS'].clip(upper=0)
+    if 'BAT' in piv.columns:
+        out['蓄電池放電'] = piv['BAT'].clip(lower=0)
+        out['蓄電池充電'] = piv['BAT'].clip(upper=0)
+    oth = _sum_codes(['OTH', 'UES', 'OEB'])
+    if oth is not None:
+        out['その他'] = oth
+    return out.dropna(how='all')
+
+
+def fetch_eia(api_key: str | None = None, days_back: int = 10, initial_days: int = 60, log_cb=None) -> dict:
+    """EIA API v2から全米(US48)・PJM・ERCOTを取得（APIキー未設定時はスキップ）。"""
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    key = (api_key or os.environ.get('EIA_API_KEY') or '').strip()
+    if not key:
+        log('[EIA] EIA_API_KEY が未設定のためスキップします（GitHub Secretsへ登録すると全米US48・PJM・ERCOTが自動有効化されます）')
+        return {'status': 'skipped_no_key'}
+
+    end_dt = datetime.now(timezone.utc)
+    sess = requests.Session()
+    results = {}
+    try:
+        for region, cfg in OVERSEAS_REGIONS.items():
+            if cfg['source'] != 'eia':
+                continue
+            rdir = OVERSEAS_DIR / region
+            has_existing = rdir.exists() and any(rdir.glob('*.csv'))
+            lookback = days_back if has_existing else initial_days
+            start_dt = end_dt - timedelta(days=lookback)
+            resp_code = cfg['respondent']
+            log(f'[EIA:{resp_code}] 取得中 ({start_dt:%Y-%m-%d} 〜 {end_dt:%Y-%m-%d}) ...')
+            try:
+                df = _fetch_eia_respondent(resp_code, key, start_dt, end_dt, sess)
+                if df is None or df.empty:
+                    log(f'[EIA:{resp_code}] ⚠ データなし')
+                    results[region] = {'status': 'empty'}
+                else:
+                    res = _save_monthly_partitioned(region, df)
+                    log(f'[EIA:{resp_code}] ✅ 保存 (新規{res["new"]}月 更新{res["updated"]}月 変更なし{res["unchanged"]}月)')
+                    results[region] = {'status': 'ok', **res, 'rows': int(len(df))}
+            except Exception as e:
+                log(f'[EIA:{resp_code}] ❌ {str(e)[:100]}')
+                results[region] = {'status': 'error', 'detail': str(e)[:100]}
+            time.sleep(1.0)
+    finally:
+        sess.close()
+    return results
