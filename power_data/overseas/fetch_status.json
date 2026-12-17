@@ -1,94 +1,94 @@
 {
-  "updated_at_jst": "2026-12-17 14:35:48 JST",
-  "elapsed_sec": 64.8,
+  "updated_at_jst": "2026-12-17 14:41:19 JST",
+  "elapsed_sec": 27.2,
   "eia_configured": false,
   "results": {
     "caiso": {
       "status": "ok",
-      "new": 2,
-      "updated": 0,
+      "new": 0,
+      "updated": 1,
       "unchanged": 0,
-      "rows": 1435,
+      "rows": 476,
       "errors": 0
     },
     "energy_charts": {
       "eu": {
         "status": "ok",
-        "new": 2,
+        "new": 0,
         "updated": 0,
-        "unchanged": 0,
-        "rows": 725
+        "unchanged": 1,
+        "rows": 245
       },
       "de": {
         "status": "ok",
-        "new": 2,
+        "new": 0,
         "updated": 0,
-        "unchanged": 0,
-        "rows": 1451
+        "unchanged": 1,
+        "rows": 491
       },
       "fr": {
         "status": "ok",
-        "new": 2,
+        "new": 0,
         "updated": 0,
-        "unchanged": 0,
-        "rows": 1450
+        "unchanged": 1,
+        "rows": 490
       },
       "es": {
         "status": "ok",
-        "new": 2,
+        "new": 0,
         "updated": 0,
-        "unchanged": 0,
-        "rows": 1447
+        "unchanged": 1,
+        "rows": 487
       },
       "uk": {
         "status": "ok",
-        "new": 2,
-        "updated": 0,
+        "new": 0,
+        "updated": 1,
         "unchanged": 0,
-        "rows": 1438
+        "rows": 480
       }
     },
     "ember": {
       "us_monthly": {
-        "status": "new",
+        "status": "unchanged",
         "months": 310,
-        "added": 310,
+        "added": 0,
         "updated": 0
       },
       "af_za": {
-        "status": "new",
+        "status": "unchanged",
         "months": 104,
-        "added": 104,
+        "added": 0,
         "updated": 0
       },
       "af_ke": {
-        "status": "new",
+        "status": "unchanged",
         "months": 93,
-        "added": 93,
+        "added": 0,
         "updated": 0
       },
       "af_eg": {
-        "status": "new",
+        "status": "unchanged",
         "months": 126,
-        "added": 126,
+        "added": 0,
         "updated": 0
       },
       "af_ma": {
-        "status": "new",
+        "status": "unchanged",
         "months": 120,
-        "added": 120,
+        "added": 0,
         "updated": 0
       },
       "af_ng": {
-        "status": "new",
+        "status": "unchanged",
         "months": 92,
-        "added": 92,
+        "added": 0,
         "updated": 0
       },
       "af_tn": {
-        "status": "new",
+        "status": "unchanged",
         "months": 78,
-        "added": 78,
+        "added": 0,
         "updated": 0
       }
     },
@@ -102,8 +102,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-16 21:00",
-      "rows": 1435
+      "last_date": "2026-12-16 21:30",
+      "rows": 1436
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
@@ -174,8 +174,8 @@
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-16 22:30",
-      "rows": 1438
+      "last_date": "2026-12-16 23:30",
+      "rows": 1440
     },
     "af_za": {
       "name": "🇿🇦 南アフリカ（月次・Ember）",
