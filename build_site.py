@@ -146,13 +146,85 @@ def _export_area_datasets(
     }
 
 
+def _export_cbpf_country(cc: str, out_ov_dir: Path) -> dict | None:
+    """ENTSO-E 隣接国別クロスボーダー物理潮流(MW)を daily.json + 月別JSON へ書き出す。"""
+    df = ocore.load_overseas_cbpf(cc)
+    if df is None or df.empty:
+        return None
+    df = df.dropna(how='all').sort_index()
+    if df.empty:
+        return None
+    # 全期間ずっと0のみの相手国（例: ウクライナのRussia/Belarus）はグラフをすっきりさせるため除外
+    active_cols = [c for c in df.columns if c == 'sum' or (df[c].abs().max() > 0.5)]
+    if not active_cols:
+        return None
+    df = df[active_cols]
+    cbpf_dir = out_ov_dir / 'cbpf' / cc
+
+    daily = df.resample('D').mean().dropna(how='all')
+    _write_json(cbpf_dir / 'daily.json', {
+        'd': [ts.strftime('%Y-%m-%d') for ts in daily.index],
+        'c': {c: _clean_list(daily[c], ndigits=1) for c in active_cols},
+    })
+    months = []
+    for ym, g in df.groupby(df.index.strftime('%Y-%m')):
+        if g.empty:
+            continue
+        months.append(ym)
+        _write_json(cbpf_dir / f'{ym}.json', {
+            'ym': ym,
+            't': [ts.strftime('%d %H:%M') for ts in g.index],
+            'c': {c: _clean_list(g[c], ndigits=0) for c in active_cols},
+        })
+    return {
+        'country': cc,
+        'neighbors': [c for c in active_cols if c != 'sum'],
+        'months': sorted(months),
+        'first': df.index.min().strftime('%Y-%m-%d'),
+        'last': df.index.max().strftime('%Y-%m-%d'),
+        'last_ts': df.index.max().strftime('%Y-%m-%d %H:%M'),
+        'rows': int(len(df)),
+    }
+
+
 def _export_overseas_datasets(out_data_dir: Path) -> dict:
     """power_data/overseas/ 配下の海外データを site/data/overseas/ へ書き出し、メタ辞書を返す。"""
     ov_dir = out_data_dir / 'overseas'
     regions_meta = {}
     power_cols_order = [c for c in core.COLS_ORDER if c in ocore.OVERSEAS_COLS]
 
+    # 先にENTSO-Eクロスボーダー物理潮流(/cbpf)を書き出しておく
+    cbpf_meta_map: dict[str, dict] = {}
+    for cc in ocore.CBPF_COUNTRIES:
+        cm = _export_cbpf_country(cc, ov_dir)
+        if cm:
+            cbpf_meta_map[cc] = cm
+
     for rkey, cfg in ocore.OVERSEAS_REGIONS.items():
+        if cfg['source'] == 'cbpf_only':
+            cm = cbpf_meta_map.get(cfg['country'])
+            if not cm:
+                continue
+            regions_meta[rkey] = {
+                'name': cfg['name'],
+                'group': cfg['group'],
+                'resolution': cfg['resolution'],
+                'tz_label': cfg['tz_label'],
+                'price_unit': None,
+                'note': cfg.get('note', ''),
+                'first': cm['first'],
+                'last': cm['last'],
+                'last_ts': cm['last_ts'],
+                'rows': cm['rows'],
+                'cols': [],
+                'has_price': False,
+                'months': cm['months'],
+                'is_cbpf_only': True,
+                'cbpf_country': cfg['country'],
+                'cbpf_months': cm['months'],
+            }
+            continue
+
         df = ocore.load_overseas_region(rkey)
         if df is None or df.empty:
             continue
@@ -162,8 +234,8 @@ def _export_overseas_datasets(out_data_dir: Path) -> dict:
         if df_use.empty:
             continue
 
-        res_type = cfg['resolution']  # '30min', '1h', 'monthly'
-        if res_type == 'monthly':
+        res_type = cfg['resolution']  # '30min', '1h', 'monthly', 'yearly'
+        if res_type in ('monthly', 'yearly'):
             payload = {
                 'd': [ts.strftime('%Y-%m-%d') for ts in df_use.index],
                 'c': {c: _clean_list(df_use[c], ndigits=1) for c in cols},
@@ -180,11 +252,14 @@ def _export_overseas_datasets(out_data_dir: Path) -> dict:
                 'note': cfg.get('note', ''),
                 'first': df_use.index.min().strftime('%Y-%m-%d'),
                 'last': df_use.index.max().strftime('%Y-%m-%d'),
-                'last_ts': df_use.index.max().strftime('%Y-%m'),
+                'last_ts': df_use.index.max().strftime('%Y' if res_type == 'yearly' else '%Y-%m'),
                 'rows': int(len(df_use)),
                 'cols': cols,
                 'has_price': has_price,
                 'months': [],
+                'is_cbpf_only': False,
+                'cbpf_country': None,
+                'cbpf_months': [],
             }
         else:
             # 高解像度（30min / 1h）: 日次JSON＋月別詳細JSON
@@ -224,6 +299,8 @@ def _export_overseas_datasets(out_data_dir: Path) -> dict:
                     m_payload['price'] = _clean_list(g['価格'], ndigits=2)
                 _write_json(ov_dir / 'fine' / rkey / f'{ym}.json', m_payload)
 
+            cc = cfg.get('country')
+            cm = cbpf_meta_map.get(cc) if cc else None
             regions_meta[rkey] = {
                 'name': cfg['name'],
                 'group': cfg['group'],
@@ -238,6 +315,9 @@ def _export_overseas_datasets(out_data_dir: Path) -> dict:
                 'cols': cols,
                 'has_price': has_price,
                 'months': sorted(months),
+                'is_cbpf_only': False,
+                'cbpf_country': cc if cm else None,
+                'cbpf_months': cm['months'] if cm else [],
             }
 
     ov_status = None
@@ -671,8 +751,9 @@ INDEX_HTML = r"""<!DOCTYPE html>
       <div id="ov-info" class="notice"></div>
       <div id="ov-msg" class="notice warn hidden"></div>
       <div id="ov-kpis" class="kpis"></div>
-      <div class="chart-card"><div id="ov-chart" class="chart-box"></div></div>
-      <div class="chart-card"><div id="ov-share-chart" class="chart-box sub"></div></div>
+      <div id="ov-main-card" class="chart-card"><div id="ov-chart" class="chart-box"></div></div>
+      <div id="ov-share-card" class="chart-card"><div id="ov-share-chart" class="chart-box sub"></div></div>
+      <div id="ov-cbpf-card" class="chart-card hidden"><div id="ov-cbpf-chart" class="chart-box"></div></div>
       <div id="ov-eia-note" class="notice hidden">
         ℹ️ 米国 <strong>全米 US48・PJM・ERCOT（1時間値）</strong> を追加するには、<a href="https://www.eia.gov/opendata/" target="_blank" rel="noopener" style="color:#00d4ff">EIA Open Data</a> で無料APIキーを発行し、GitHub リポジトリの <code>Settings → Secrets and variables → Actions</code> に <code>EIA_API_KEY</code> として登録してください（次回自動実行から自動で取り込まれます）。
       </div>
@@ -721,6 +802,7 @@ const STATE = {
   ovDailyCache: {},
   ovFineCache: {},
   ovMonthlyCache: {},
+  ovCbpfCache: {},
   lastStackRows: null,
   lastOvRows: null,
 };
@@ -1432,13 +1514,88 @@ async function loadOvFineRange(rkey, fromDate, toDate) {
   return { x: ts, c: colsMap, price: hasPrice ? priceArr : null };
 }
 
+async function loadOvCbpfRange(cc, availMonths, fromDate, toDate, grain) {
+  if (grain !== 'fine') {
+    const dk = `${cc}/daily`;
+    if (!STATE.ovCbpfCache[dk]) {
+      STATE.ovCbpfCache[dk] = await fetchJson(`data/overseas/cbpf/${cc}/daily.json`);
+    }
+    return aggregateDaily(STATE.ovCbpfCache[dk], fromDate, toDate, grain);
+  }
+  const avail = new Set(availMonths || []);
+  const targets = monthsBetween(fromDate, toDate).filter(ym => avail.has(ym));
+  const chunks = await Promise.all(targets.map(async ym => {
+    const ck = `${cc}/${ym}`;
+    if (!STATE.ovCbpfCache[ck]) {
+      STATE.ovCbpfCache[ck] = await fetchJson(`data/overseas/cbpf/${cc}/${ym}.json`);
+    }
+    return STATE.ovCbpfCache[ck];
+  }));
+  const ts = [];
+  const colsMap = {};
+  const allCols = new Set();
+  for (const ch of chunks) Object.keys(ch.c || {}).forEach(c => allCols.add(c));
+  allCols.forEach(c => colsMap[c] = []);
+  for (const ch of chunks) {
+    const n = ch.t.length;
+    for (let i = 0; i < n; i++) {
+      const fullTs = `${ch.ym}-${ch.t[i]}`;
+      const dPart = fullTs.slice(0, 10);
+      if (dPart < fromDate || dPart > toDate) continue;
+      ts.push(fullTs);
+      for (const c of allCols) {
+        const arr = ch.c[c];
+        colsMap[c].push(arr ? arr[i] : null);
+      }
+    }
+  }
+  return { x: ts, c: colsMap };
+}
+
+function renderCbpfChart(cbpfData, titleText) {
+  const neighbors = Object.keys(cbpfData.c).filter(c => c !== 'sum').sort();
+  const traces = neighbors.map((nb, idx) => ({
+    x: cbpfData.x,
+    y: cbpfData.c[nb],
+    name: nb,
+    type: 'bar',
+    marker: { color: COMPARE_PALETTE[idx % COMPARE_PALETTE.length] },
+    hovertemplate: `${nb}: %{y:+,.0f} MW`,
+  }));
+  if (cbpfData.c.sum) {
+    traces.push({
+      x: cbpfData.x,
+      y: cbpfData.c.sum,
+      name: '純潮流合計 (正=輸入 / 負=輸出)',
+      type: 'scatter',
+      mode: 'lines',
+      line: { color: '#ffffff', width: 2.2 },
+      hovertemplate: '合計: %{y:+,.0f} MW',
+    });
+  }
+  Plotly.newPlot('ov-cbpf-chart', traces, {
+    template: 'plotly_dark',
+    paper_bgcolor: '#151926',
+    plot_bgcolor: '#0f1320',
+    font: { color: '#e6ebf5' },
+    barmode: 'relative',
+    bargap: 0,
+    title: titleText,
+    hovermode: 'x unified',
+    margin: { t: 54, b: 46, l: 64, r: 20 },
+    yaxis: { title: 'MW（正=輸入 / 負=輸出）', gridcolor: '#252c40', zerolinecolor: '#888', zerolinewidth: 1.5 },
+    xaxis: { gridcolor: '#252c40' },
+    legend: { orientation: 'h', y: -0.22 },
+  }, { responsive: true });
+}
+
 function onOverseasRegionChange() {
   const rkey = $('ov-region').value;
   const info = STATE.meta.overseas?.regions?.[rkey];
   if (!info) return;
-  const isMonthly = info.resolution === 'monthly';
+  const isCoarse = info.resolution === 'monthly' || info.resolution === 'yearly';
   const grainSel = $('ov-grain');
-  if (isMonthly) {
+  if (isCoarse) {
     grainSel.value = 'M';
     grainSel.disabled = true;
     $('ov-from').value = info.first;
@@ -1473,7 +1630,8 @@ async function renderOverseas() {
 
   const fromDate = $('ov-from').value;
   const toDate = $('ov-to').value;
-  const grain = info.resolution === 'monthly' ? 'M' : $('ov-grain').value;
+  const isCoarse = info.resolution === 'monthly' || info.resolution === 'yearly';
+  const grain = isCoarse ? 'M' : $('ov-grain').value;
   const showPrice = $('ov-price').checked && info.has_price;
 
   if (!fromDate || !toDate || fromDate > toDate) {
@@ -1481,9 +1639,49 @@ async function renderOverseas() {
     return;
   }
 
+  // ── クロスボーダー専用地域（例: ウクライナ ライブ越境潮流）──
+  if (info.is_cbpf_only) {
+    $('ov-main-card').classList.add('hidden');
+    $('ov-share-card').classList.add('hidden');
+    $('ov-cbpf-card').classList.remove('hidden');
+    if (grain === 'fine' && daysDiff(fromDate, toDate) > 95) {
+      showMsg('ov-msg', '詳細表示は最大95日までです。日次または90日以内を指定してください。', true);
+      return;
+    }
+    try {
+      showMsg('ov-msg', 'クロスボーダー潮流データを読み込み中...');
+      const cbpf = await loadOvCbpfRange(info.cbpf_country, info.cbpf_months, fromDate, toDate, grain);
+      showMsg('ov-msg', '');
+      if (!cbpf.x.length) {
+        showMsg('ov-msg', '指定期間のデータがありません。', true);
+        return;
+      }
+      STATE.lastOvRows = { rkey, grain, data: cbpf, info, isCbpfOnly: true };
+      const sums = (cbpf.c.sum || []).filter(v => v !== null && v !== undefined);
+      const avgNet = sums.length ? sums.reduce((a, b) => a + b, 0) / sums.length : 0;
+      const maxImp = sums.length ? Math.max(...sums) : 0;
+      const maxExp = sums.length ? Math.min(...sums) : 0;
+      const nbCnt = Object.keys(cbpf.c).filter(c => c !== 'sum').length;
+      $('ov-kpis').innerHTML = `
+        <div class="kpi"><div class="k-label">平均純潮流（正=輸入/負=輸出）</div><div class="k-val" style="color:${avgNet >= 0 ? '#39d98a' : '#ffb347'}">${avgNet >= 0 ? '+' : ''}${Math.round(avgNet).toLocaleString()} MW</div><div class="k-sub">データ点数: ${cbpf.x.length.toLocaleString()}</div></div>
+        <div class="kpi"><div class="k-label">最大純輸入ピーク</div><div class="k-val" style="color:#00d4ff">+${Math.round(Math.max(0, maxImp)).toLocaleString()} MW</div><div class="k-sub">隣接国からの受電最大</div></div>
+        <div class="kpi"><div class="k-label">最大純輸出ピーク</div><div class="k-val" style="color:#ff8c24">${Math.round(Math.min(0, maxExp)).toLocaleString()} MW</div><div class="k-sub">隣接国への送電最大</div></div>
+        <div class="kpi"><div class="k-label">連系相手国数</div><div class="k-val">${nbCnt} か国</div><div class="k-sub">${Object.keys(cbpf.c).filter(c => c !== 'sum').join(' / ')}</div></div>
+      `;
+      const gDisp = grain === 'fine' ? info.resolution : grain;
+      renderCbpfChart(cbpf, `🔀 ${info.name}（${fromDate} 〜 ${toDate} / ${gDisp}）`);
+    } catch (e) {
+      showMsg('ov-msg', `潮流データ読み込みエラー: ${e.message}`, true);
+    }
+    return;
+  }
+
+  $('ov-main-card').classList.remove('hidden');
+  $('ov-share-card').classList.remove('hidden');
+
   let data;
   try {
-    if (info.resolution === 'monthly') {
+    if (isCoarse) {
       showMsg('ov-msg', '');
       const mon = await loadOvMonthly(rkey);
       const idx = [];
@@ -1672,7 +1870,7 @@ async function renderOverseas() {
 
   $('ov-kpis').innerHTML = `
     <div class="kpi"><div class="k-label">平均需要</div><div class="k-val">${Math.round(avgDem).toLocaleString()} MW</div><div class="k-sub">データ点数: ${n.toLocaleString()}</div></div>
-    <div class="kpi"><div class="k-label">${info.resolution === 'monthly' ? '最大需要（月次平均）' : '最大需要（ピーク）'}</div><div class="k-val" style="color:#ffffff">${peakDem !== null ? Math.round(peakDem).toLocaleString() + ' MW' : '—'}</div><div class="k-sub">${peakTs ? 'ピーク: ' + peakTs : ''}</div></div>
+    <div class="kpi"><div class="k-label">${info.resolution === 'yearly' ? '最大需要（年次平均）' : (info.resolution === 'monthly' ? '最大需要（月次平均）' : '最大需要（ピーク）')}</div><div class="k-val" style="color:#ffffff">${peakDem !== null ? Math.round(peakDem).toLocaleString() + ' MW' : '—'}</div><div class="k-sub">${peakTs ? 'ピーク: ' + peakTs : ''}</div></div>
     <div class="kpi"><div class="k-label">再エネ比率</div><div class="k-val" style="color:#7cb342">${kpiRe.toFixed(1)}%</div><div class="k-sub">太陽+風力+水力+バイオ+地熱 ÷ 需要</div></div>
     <div class="kpi"><div class="k-label">原子力比率</div><div class="k-val" style="color:#ffd43b">${kpiNuc.toFixed(1)}%</div><div class="k-sub">需要に対する割合</div></div>
     <div class="kpi"><div class="k-label">スポット平均価格</div><div class="k-val" style="color:#00f5ff">${avgP !== null ? avgP.toFixed(1) + ' ' + pUnit : '—'}</div><div class="k-sub">${info.has_price ? pUnit : '価格データ対象外'}</div></div>
@@ -1699,12 +1897,29 @@ async function renderOverseas() {
     shapes: shareShapes,
     legend: { orientation: 'h', y: -0.22 },
   }, { responsive: true });
+
+  // DE/FR/ESなど隣接国別クロスボーダー物理潮流(/cbpf)がある地域は3枚目のグラフを自動表示
+  if (info.cbpf_country) {
+    $('ov-cbpf-card').classList.remove('hidden');
+    try {
+      const cbpf = await loadOvCbpfRange(info.cbpf_country, info.cbpf_months, fromDate, toDate, grain);
+      if (cbpf.x.length) {
+        renderCbpfChart(cbpf, `🔀 ${info.name} 隣接国別 クロスボーダー物理潮流（${fromDate} 〜 ${toDate} / ${grainDisp}）`);
+      } else {
+        $('ov-cbpf-card').classList.add('hidden');
+      }
+    } catch (e) {
+      $('ov-cbpf-card').classList.add('hidden');
+    }
+  } else {
+    $('ov-cbpf-card').classList.add('hidden');
+  }
 }
 
 function downloadOverseasCsv() {
   if (!STATE.lastOvRows) return;
-  const { rkey, grain, data, info } = STATE.lastOvRows;
-  const cols = STATE.meta.cols_order.filter(c => data.c[c]);
+  const { rkey, grain, data, info, isCbpfOnly } = STATE.lastOvRows;
+  const cols = isCbpfOnly ? Object.keys(data.c) : STATE.meta.cols_order.filter(c => data.c[c]);
   const hdr = ['DATETIME', ...cols];
   if (data.dem_max) hdr.push('最大需要(ピークMW)');
   if (data.price) hdr.push(`スポット価格(${info.price_unit || 'EUR/MWh'})`);
@@ -1799,10 +2014,11 @@ async function init() {
       const info = STATE.meta.overseas?.regions?.[rkey];
       if (!info) return;
       const p = btn.dataset.ovPreset;
+      const isCoarse = info.resolution === 'monthly' || info.resolution === 'yearly';
       $('ov-to').value = info.last;
-      if (p === 'all' || info.resolution === 'monthly') {
+      if (p === 'all' || isCoarse) {
         $('ov-from').value = p === 'all' ? info.first : (addDays(info.last, -Number(p)) < info.first ? info.first : addDays(info.last, -Number(p)));
-        if (info.resolution !== 'monthly' && $('ov-grain').value === 'fine') $('ov-grain').value = 'D';
+        if (!isCoarse && $('ov-grain').value === 'fine') $('ov-grain').value = 'D';
       } else {
         const d = Number(p);
         const f = addDays(info.last, -d);

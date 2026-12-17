@@ -38,12 +38,18 @@ def _inspect_overseas_latest() -> dict:
     for region, cfg in ocore.OVERSEAS_REGIONS.items():
         df = ocore.load_overseas_region(region)
         if df is not None and not df.empty:
+            res = cfg['resolution']
+            last_fmt = (
+                df.index.max().strftime('%Y') if res == 'yearly'
+                else (df.index.max().strftime('%Y-%m') if res == 'monthly'
+                      else df.index.max().strftime('%Y-%m-%d %H:%M'))
+            )
             info[region] = {
                 'name': cfg['name'],
                 'group': cfg['group'],
-                'resolution': cfg['resolution'],
+                'resolution': res,
                 'first_date': df.index.min().strftime('%Y-%m-%d'),
-                'last_date': df.index.max().strftime('%Y-%m-%d %H:%M') if cfg['resolution'] != 'monthly' else df.index.max().strftime('%Y-%m'),
+                'last_date': last_fmt,
                 'rows': int(len(df)),
             }
         else:
@@ -77,8 +83,10 @@ def main():
         results['caiso'] = ocore.fetch_caiso(days_back=args.days, initial_days=min(args.initial_days, 35), log_cb=log)
     if not args.skip_entsoe:
         results['energy_charts'] = ocore.fetch_energy_charts(days_back=args.days, initial_days=args.initial_days, log_cb=log)
+        results['energy_charts_cbpf'] = ocore.fetch_energy_charts_cbpf(days_back=args.days, initial_days=min(args.initial_days, 35), log_cb=log)
     if not args.skip_ember:
         results['ember'] = ocore.fetch_ember_monthly(log_cb=log)
+        results['ember_yearly'] = ocore.fetch_ember_yearly(log_cb=log)
     if not args.skip_eia:
         results['eia'] = ocore.fetch_eia(days_back=args.days, initial_days=args.initial_days, log_cb=log)
 

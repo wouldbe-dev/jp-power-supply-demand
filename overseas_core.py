@@ -148,7 +148,27 @@ OVERSEAS_REGIONS = {
         'price_unit': None,
         'note': 'Energy-Charts API（30分値）',
     },
-    # ── アフリカ (Ember 月次) ──
+    'ua_cbpf': {
+        'name': '🇺🇦 ウクライナ（ライブ越境潮流・ENTSO-E）',
+        'group': '欧州 ENTSO-E',
+        'source': 'cbpf_only',
+        'country': 'ua',
+        'resolution': '30min',
+        'tz_label': 'UTC',
+        'price_unit': None,
+        'note': '戦時保安上の理由で国内電源別は非公開のため、隣接国（波・洪・羅・スロバキア・モルドバ）とのライブ物理潮流(MW)を表示',
+    },
+    'ua_monthly': {
+        'name': '🇺🇦 ウクライナ（電源構成 2014〜2022・Ember月次）',
+        'group': '欧州 ENTSO-E',
+        'source': 'ember',
+        'ember_area': 'Ukraine',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': '戦前〜2022年9月までの月次電源構成（原子力約55%＋火力＋水力＋再エネ）',
+    },
+    # ── アフリカ (Ember 月次: 主要6か国) ──
     'af_za': {
         'name': '🇿🇦 南アフリカ（月次・Ember）',
         'group': 'アフリカ',
@@ -157,17 +177,7 @@ OVERSEAS_REGIONS = {
         'resolution': 'monthly',
         'tz_label': '月次平均',
         'price_unit': None,
-        'note': 'アフリカ最大系統（石炭中心＋太陽光・風力拡大）',
-    },
-    'af_ke': {
-        'name': '🇰🇪 ケニア（月次・Ember）',
-        'group': 'アフリカ',
-        'source': 'ember',
-        'ember_area': 'Kenya',
-        'resolution': 'monthly',
-        'tz_label': '月次平均',
-        'price_unit': None,
-        'note': '世界有数の地熱・再エネ大国（※地熱はOther renewables由来）',
+        'note': 'アフリカ最大系統（243 TWh・石炭中心＋太陽光・風力拡大）',
     },
     'af_eg': {
         'name': '🇪🇬 エジプト（月次・Ember）',
@@ -177,7 +187,7 @@ OVERSEAS_REGIONS = {
         'resolution': 'monthly',
         'tz_label': '月次平均',
         'price_unit': None,
-        'note': '天然ガス主体＋水力・太陽光/風力拡大',
+        'note': 'アフリカ2位・急増（242 TWh・5年+21%・ガス主体＋水力/再エネ）',
     },
     'af_ma': {
         'name': '🇲🇦 モロッコ（月次・Ember）',
@@ -187,7 +197,7 @@ OVERSEAS_REGIONS = {
         'resolution': 'monthly',
         'tz_label': '月次平均',
         'price_unit': None,
-        'note': '石炭＋大型風力・太陽光の導入が急速進展',
+        'note': '石炭＋大型風力・太陽光の導入が急速進展（46 TWh・再エネ27%）',
     },
     'af_ng': {
         'name': '🇳🇬 ナイジェリア（月次・Ember）',
@@ -197,7 +207,17 @@ OVERSEAS_REGIONS = {
         'resolution': 'monthly',
         'tz_label': '月次平均',
         'price_unit': None,
-        'note': 'ガス火力＋水力が中心',
+        'note': 'アフリカ最大人口・GDP主要国（46 TWh・ガス火力＋水力）',
+    },
+    'af_ke': {
+        'name': '🇰🇪 ケニア（月次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember',
+        'ember_area': 'Kenya',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': '世界有数の地熱・再エネ大国（15 TWh・再エネ91%・5年+27%）',
     },
     'af_tn': {
         'name': '🇹🇳 チュニジア（月次・Ember）',
@@ -207,17 +227,141 @@ OVERSEAS_REGIONS = {
         'resolution': 'monthly',
         'tz_label': '月次平均',
         'price_unit': None,
-        'note': '天然ガス中心＋再エネ導入期',
+        'note': '天然ガス中心＋再エネ導入期（23 TWh）',
+    },
+    # ── アフリカ (Ember 年次: GDP/需要大国・急成長・高再エネ比率 12か国) ──
+    'af_dz': {
+        'name': '🇩🇿 アルジェリア（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Algeria',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': 'アフリカ3位の電力・GDP大国（96 TWh・5年+18%・天然ガス99%）',
+    },
+    'af_ly': {
+        'name': '🇱🇾 リビア（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Libya',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': '北アフリカ主要需要国（36 TWh・化石燃料中心）',
+    },
+    'af_et': {
+        'name': '🇪🇹 エチオピア（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Ethiopia',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': 'アフリカ最速級の電力急成長＋再エネ100%（33 TWh・5年+114%・GERD水力＋風力）',
+    },
+    'af_gh': {
+        'name': '🇬🇭 ガーナ（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Ghana',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': '西アフリカ急成長・GDP主要国（25 TWh・5年+42%・ガス＋水力37%）',
+    },
+    'af_mz': {
+        'name': '🇲🇿 モザンビーク（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Mozambique',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': '南部アフリカの水力電力輸出拠点（20 TWh・再エネ84%）',
+    },
+    'af_zm': {
+        'name': '🇿🇲 ザンビア（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Zambia',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': '高再エネ比率＋急成長（20 TWh・5年+34%・再エネ88%水力主体）',
+    },
+    'af_ao': {
+        'name': '🇦🇴 アンゴラ（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Angola',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': '産油・GDP主要国だが水力中心で再エネ74%（16 TWh）',
+    },
+    'af_cd': {
+        'name': '🇨🇩 コンゴ民主共和国（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Congo (DRC)',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': 'インガ水力発電所により再エネ比率ほぼ100%（14 TWh）',
+    },
+    'af_ci': {
+        'name': '🇨🇮 コートジボワール（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': "Cote d'Ivoire",
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': '西アフリカ経済圏の電力ハブ（11 TWh・ガス＋水力30%）',
+    },
+    'af_tz': {
+        'name': '🇹🇿 タンザニア（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Tanzania (the United Republic of)',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': '東アフリカ急成長国（9 TWh・5年+20%・ガス＋水力37%）',
+    },
+    'af_sn': {
+        'name': '🇸🇳 セネガル（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Senegal',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': '西アフリカ最速成長・風力/太陽光急拡大（8 TWh・5年+41%・再エネ25%）',
+    },
+    'af_ug': {
+        'name': '🇺🇬 ウガンダ（年次・Ember）',
+        'group': 'アフリカ',
+        'source': 'ember_yearly',
+        'ember_area': 'Uganda',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': '急成長＋超高再エネ比率（6 TWh・5年+32%・再エネ97%）',
     },
 }
+
+# ENTSO-E 隣接国別クロスボーダー物理潮流(/cbpf)を取得する対象国
+CBPF_COUNTRIES = ['de', 'fr', 'es', 'ua']
 
 
 # ══════════════════════════════════════════════════════════
 # 統一CSV 保護マージ保存・読み込み
 # ══════════════════════════════════════════════════════════
 
-def _safe_merge_df_to_csv(path: Path, new_df: pd.DataFrame) -> tuple[str, dict]:
-    """統一スキーマ(DatetimeIndex + OVERSEAS_COLS)のDataFrameを既存CSVへ保護マージ保存する。
+def _safe_merge_df_to_csv(path: Path, new_df: pd.DataFrame, allowed_cols: list[str] | None = OVERSEAS_COLS) -> tuple[str, dict]:
+    """統一スキーマ(DatetimeIndex)のDataFrameを既存CSVへ保護マージ保存する。
     既存の日時行が新データに無くても決して削除せず、有効値のある新行で追記・更新する。
     """
     if new_df is None or new_df.empty:
@@ -229,8 +373,10 @@ def _safe_merge_df_to_csv(path: Path, new_df: pd.DataFrame) -> tuple[str, dict]:
     if new_df.empty:
         return 'protected_empty', {'added': 0, 'updated': 0}
 
-    use_cols = [c for c in OVERSEAS_COLS if c in new_df.columns]
-    new_df = new_df[use_cols].sort_index()
+    if allowed_cols is not None:
+        use_cols = [c for c in allowed_cols if c in new_df.columns]
+        new_df = new_df[use_cols]
+    new_df = new_df.sort_index()
     new_df = new_df[~new_df.index.duplicated(keep='last')]
 
     if path.exists() and path.stat().st_size > 20:
@@ -251,7 +397,10 @@ def _safe_merge_df_to_csv(path: Path, new_df: pd.DataFrame) -> tuple[str, dict]:
         core._atomic_write_text(path, buf.getvalue(), encoding='utf-8-sig')
         return 'new', {'added': int(len(out_df)), 'updated': 0}
 
-    all_cols = [c for c in OVERSEAS_COLS if c in set(old_df.columns) | set(new_df.columns)]
+    if allowed_cols is not None:
+        all_cols = [c for c in allowed_cols if c in set(old_df.columns) | set(new_df.columns)]
+    else:
+        all_cols = list(dict.fromkeys(list(old_df.columns) + list(new_df.columns)))
     old_aligned = old_df.reindex(columns=all_cols)
     new_aligned = new_df.reindex(columns=all_cols)
 
@@ -274,15 +423,15 @@ def _safe_merge_df_to_csv(path: Path, new_df: pd.DataFrame) -> tuple[str, dict]:
     return 'updated', {'added': added, 'updated': max(0, total_changed - added)}
 
 
-def _save_monthly_partitioned(region: str, df: pd.DataFrame) -> dict:
-    """高解像度DataFrameを power_data/overseas/<region>/<YYYY-MM>.csv へ月別保護マージ保存。"""
+def _save_monthly_partitioned(region: str, df: pd.DataFrame, subdir: Path | None = None, allowed_cols=OVERSEAS_COLS) -> dict:
+    """高解像度DataFrameを月別保護マージ保存。"""
     if df is None or df.empty:
         return {'new': 0, 'updated': 0, 'unchanged': 0}
-    rdir = OVERSEAS_DIR / region
+    rdir = subdir if subdir is not None else (OVERSEAS_DIR / region)
     rdir.mkdir(parents=True, exist_ok=True)
     res = {'new': 0, 'updated': 0, 'unchanged': 0}
     for ym, grp in df.groupby(df.index.strftime('%Y-%m')):
-        st, _ = _safe_merge_df_to_csv(rdir / f'{ym}.csv', grp)
+        st, _ = _safe_merge_df_to_csv(rdir / f'{ym}.csv', grp, allowed_cols=allowed_cols)
         if st == 'new':
             res['new'] += 1
         elif st == 'updated':
@@ -292,13 +441,39 @@ def _save_monthly_partitioned(region: str, df: pd.DataFrame) -> dict:
     return res
 
 
+def load_overseas_cbpf(country: str) -> pd.DataFrame | None:
+    """保存済みのENTSO-E隣接国別クロスボーダー物理潮流(MW)を読み込む。"""
+    rdir = OVERSEAS_DIR / 'cbpf' / country
+    if not rdir.exists():
+        return None
+    files = sorted(rdir.glob('*.csv'))
+    if not files:
+        return None
+    dfs = []
+    for p in files:
+        try:
+            d = pd.read_csv(p, index_col=0, parse_dates=True, encoding='utf-8-sig')
+            if not d.empty:
+                dfs.append(d)
+        except Exception:
+            continue
+    if not dfs:
+        return None
+    df_all = pd.concat(dfs).sort_index()
+    df_all = df_all[~df_all.index.duplicated(keep='last')]
+    return df_all[df_all.index.notna()].dropna(how='all')
+
+
 def load_overseas_region(region: str) -> pd.DataFrame | None:
     """保存済みの海外地域CSVをすべて読み込んで統一DataFrameとして返す。"""
     info = OVERSEAS_REGIONS.get(region)
     if not info:
         return None
-    if info['source'] == 'ember':
-        p = OVERSEAS_DIR / 'ember' / f'{region}.csv'
+    if info['source'] == 'cbpf_only':
+        return load_overseas_cbpf(info['country'])
+    if info['source'] in ('ember', 'ember_yearly'):
+        folder = 'ember' if info['source'] == 'ember' else 'ember_yearly'
+        p = OVERSEAS_DIR / folder / f'{region}.csv'
         if not p.exists():
             return None
         try:
@@ -596,11 +771,62 @@ def fetch_energy_charts(days_back: int = 10, initial_days: int = 60, log_cb=None
     return results
 
 
+def fetch_energy_charts_cbpf(days_back: int = 10, initial_days: int = 35, log_cb=None) -> dict:
+    """ENTSO-E 隣接国別クロスボーダー物理潮流(/cbpf)を取得し MW 単位の30分値で保存。
+    正の値=輸入(他国→自国)、負の値=輸出(自国→他国)。
+    """
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    utc_today = datetime.now(timezone.utc).date()
+    sess = requests.Session()
+    results = {}
+    try:
+        for cc in CBPF_COUNTRIES:
+            rdir = OVERSEAS_DIR / 'cbpf' / cc
+            has_existing = rdir.exists() and any(rdir.glob('*.csv'))
+            lookback = days_back if has_existing else initial_days
+            start_d = utc_today - timedelta(days=lookback)
+            end_d = utc_today
+            u = f'https://api.energy-charts.info/cbpf?country={cc}&start={start_d:%Y-%m-%d}&end={end_d:%Y-%m-%d}'
+            log(f'[ENTSO-E潮流:{cc.upper()}] 取得中 ({start_d} 〜 {end_d}) ...')
+            try:
+                r = core._request_with_retry('GET', u, headers=core.DL_HEADERS, timeout=45, max_retries=3, session=sess)
+                j = r.json()
+                ts_list = j.get('unix_seconds') or []
+                countries = j.get('countries') or []
+                if not ts_list or not countries:
+                    results[cc] = {'status': 'empty'}
+                    continue
+                unit = str(j.get('unit') or 'GW').lower()
+                scale = 1000.0 if 'gw' in unit else 1.0
+                idx = pd.to_datetime(ts_list, unit='s', utc=True).tz_localize(None)
+                df = pd.DataFrame(index=idx)
+                for item in countries:
+                    cname = str(item.get('name', '')).strip()
+                    vals = item.get('data') or []
+                    if cname and len(vals) == len(idx):
+                        df[cname] = pd.to_numeric(vals, errors='coerce') * scale
+                df_30 = df.resample('30min').mean().dropna(how='all')
+                res = _save_monthly_partitioned(cc, df_30, subdir=rdir, allowed_cols=None)
+                log(f'[ENTSO-E潮流:{cc.upper()}] ✅ 保存 (新規{res["new"]}月 更新{res["updated"]}月 変更なし{res["unchanged"]}月 / {len(df_30)}行)')
+                results[cc] = {'status': 'ok', **res, 'rows': int(len(df_30))}
+            except Exception as e:
+                log(f'[ENTSO-E潮流:{cc.upper()}] ❌ {str(e)[:100]}')
+                results[cc] = {'status': 'error', 'detail': str(e)[:100]}
+            time.sleep(1.5)
+    finally:
+        sess.close()
+    return results
+
+
 # ══════════════════════════════════════════════════════════
-# 3. Ember Monthly Global CSV（アフリカ6か国＋米国月次・APIキー不要）
+# 3. Ember Monthly / Yearly Global CSV（アフリカ18か国＋米国・ウクライナ・APIキー不要）
 # ══════════════════════════════════════════════════════════
 
 EMBER_MONTHLY_URL = 'https://files.ember-energy.org/public-downloads/generation/outputs/release_generation_monthly_global.csv'
+EMBER_YEARLY_URL = 'https://files.ember-energy.org/public-downloads/generation/outputs/release_generation_yearly_global.csv'
 
 
 def fetch_ember_monthly(log_cb=None) -> dict:
@@ -681,6 +907,90 @@ def fetch_ember_monthly(log_cb=None) -> dict:
         st, detail = _safe_merge_df_to_csv(ember_dir / f'{region}.csv', out)
         log(f'[Ember:{region}] {area_name} → {st} ({len(out)}か月)')
         results[region] = {'status': st, 'months': int(len(out)), **detail}
+
+    return results
+
+
+def fetch_ember_yearly(log_cb=None) -> dict:
+    """Ember公式グローバル年次CSVからアフリカ主要12か国を抽出し、
+    年次平均MW（= TWh × 10^6 ÷ (年間日数×24)）に変換して保護マージ保存する。
+    """
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    target_map = {
+        cfg['ember_area']: region
+        for region, cfg in OVERSEAS_REGIONS.items()
+        if cfg['source'] == 'ember_yearly'
+    }
+    if not target_map:
+        return {}
+    log(f'[Ember年次] グローバル年次CSV取得中 ({len(target_map)}地域対象) ...')
+    try:
+        r = core._request_with_retry('GET', EMBER_YEARLY_URL, headers=core.DL_HEADERS, timeout=90, max_retries=3)
+        df = pd.read_csv(
+            io.BytesIO(r.content),
+            usecols=['Area', 'Year', 'Electricity source', 'Generation (TWh)'],
+        )
+    except Exception as e:
+        log(f'[Ember年次] ❌ ダウンロード失敗: {str(e)[:100]}')
+        return {'status': 'error', 'detail': str(e)[:100]}
+
+    df = df[df['Area'].isin(target_map.keys())].copy()
+    df['Generation (TWh)'] = pd.to_numeric(df['Generation (TWh)'], errors='coerce')
+    df['Year'] = pd.to_numeric(df['Year'], errors='coerce')
+    df = df[df['Year'].notna()].copy()
+    df['Year'] = df['Year'].astype(int)
+
+    ember_y_dir = OVERSEAS_DIR / 'ember_yearly'
+    ember_y_dir.mkdir(parents=True, exist_ok=True)
+    results = {}
+
+    for area_name, region in target_map.items():
+        sub = df[df['Area'] == area_name]
+        if sub.empty:
+            results[region] = {'status': 'empty'}
+            continue
+        piv = sub.pivot_table(
+            index='Year', columns='Electricity source', values='Generation (TWh)', aggfunc='first'
+        ).sort_index()
+        hours = pd.Series(
+            [(366 if calendar.isleap(int(y)) else 365) * 24.0 for y in piv.index],
+            index=piv.index,
+        )
+        mw = piv.mul(1e6).div(hours, axis=0)
+        mw.index = pd.to_datetime([f'{int(y)}-01-01' for y in mw.index])
+
+        out = pd.DataFrame(index=mw.index)
+        if 'Demand' in mw.columns and mw['Demand'].notna().any():
+            out['需要'] = mw['Demand']
+        elif 'Total generation' in mw.columns:
+            out['需要'] = mw['Total generation']
+
+        fossil_cols = [c for c in ('Coal', 'Gas', 'Other fossil') if c in mw.columns]
+        if fossil_cols:
+            out['火力'] = mw[fossil_cols].sum(axis=1, min_count=1)
+        if 'Nuclear' in mw.columns:
+            out['原子力'] = mw['Nuclear']
+        if 'Hydro' in mw.columns:
+            out['水力'] = mw['Hydro']
+        if 'Solar' in mw.columns:
+            out['太陽光'] = mw['Solar']
+        if 'Wind' in mw.columns:
+            out['風力'] = mw['Wind']
+        if 'Bioenergy' in mw.columns:
+            out['バイオマス'] = mw['Bioenergy']
+        if 'Other renewables' in mw.columns:
+            out['地熱'] = mw['Other renewables']
+        if 'Net imports' in mw.columns:
+            ni = mw['Net imports']
+            out['連系線移入'] = ni.clip(lower=0)
+            out['連系線移出'] = ni.clip(upper=0)
+
+        st, detail = _safe_merge_df_to_csv(ember_y_dir / f'{region}.csv', out)
+        log(f'[Ember年次:{region}] {area_name} → {st} ({len(out)}年分)')
+        results[region] = {'status': st, 'years': int(len(out)), **detail}
 
     return results
 
