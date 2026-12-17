@@ -1,14 +1,14 @@
 {
-  "updated_at_jst": "2026-12-17 14:41:19 JST",
-  "elapsed_sec": 27.2,
-  "eia_configured": false,
+  "updated_at_jst": "2026-12-17 15:12:13 JST",
+  "elapsed_sec": 342.6,
+  "eia_configured": true,
   "results": {
     "caiso": {
       "status": "ok",
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 476,
+      "rows": 477,
       "errors": 0
     },
     "energy_charts": {
@@ -36,15 +36,15 @@
       "es": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 487
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 490
       },
       "uk": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 480
       }
     },
@@ -93,7 +93,21 @@
       }
     },
     "eia": {
-      "status": "skipped_no_key"
+      "us48": {
+        "status": "ok",
+        "new": 2,
+        "updated": 0,
+        "unchanged": 0,
+        "rows": 815
+      },
+      "pjm": {
+        "status": "error",
+        "detail": "HTTPSConnectionPool(host='api.eia.gov', port=443): Read timed out. (read timeout=60)"
+      },
+      "ercot": {
+        "status": "error",
+        "detail": "HTTPSConnectionPool(host='api.eia.gov', port=443): Read timed out. (read timeout=60)"
+      }
     }
   },
   "latest": {
@@ -102,16 +116,16 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-16 21:30",
-      "rows": 1436
+      "last_date": "2026-12-16 22:00",
+      "rows": 1437
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
       "group": "米国",
       "resolution": "1h",
-      "first_date": null,
-      "last_date": null,
-      "rows": 0
+      "first_date": "2026-11-12",
+      "last_date": "2026-12-16 04:00",
+      "rows": 815
     },
     "pjm": {
       "name": "🇺🇸 PJM（米国東部・1時間値）",
@@ -166,8 +180,8 @@
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 02:00",
-      "rows": 1447
+      "last_date": "2026-12-17 03:30",
+      "rows": 1450
     },
     "uk": {
       "name": "🇬🇧 イギリス（Energy-Charts）",
