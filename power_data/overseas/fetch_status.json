@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-18 07:01:55 JST",
-  "elapsed_sec": 52.5,
+  "updated_at_jst": "2026-12-19 06:42:06 JST",
+  "elapsed_sec": 69.2,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -17,21 +17,21 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 262
+        "rows": 261
       },
       "de": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 524
+        "rows": 522
       },
       "fr": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 524
+        "rows": 520
       },
       "es": {
         "status": "ok",
@@ -54,28 +54,28 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 523
+        "rows": 520
       },
       "fr": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 523
+        "rows": 520
       },
       "es": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 523
+        "rows": 520
       },
       "ua": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 524
+        "rows": 522
       }
     },
     "ember": {
@@ -204,25 +204,16 @@
     },
     "eia": {
       "us48": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 223
+        "status": "error",
+        "detail": "403 Client Error: Forbidden for url: https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/?api"
       },
       "pjm": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 223
+        "status": "error",
+        "detail": "403 Client Error: Forbidden for url: https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/?api"
       },
       "ercot": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 224
+        "status": "error",
+        "detail": "403 Client Error: Forbidden for url: https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/?api"
       }
     }
   },
@@ -232,8 +223,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-17 13:30",
-      "rows": 1468
+      "last_date": "2026-12-18 13:30",
+      "rows": 1516
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
@@ -272,48 +263,48 @@
       "group": "欧州 ENTSO-E",
       "resolution": "1h",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 20:00",
-      "rows": 742
+      "last_date": "2026-12-18 19:00",
+      "rows": 765
     },
     "de": {
       "name": "🇩🇪 ドイツ（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 20:30",
-      "rows": 1484
+      "last_date": "2026-12-18 19:30",
+      "rows": 1530
     },
     "fr": {
       "name": "🇫🇷 フランス（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 20:30",
-      "rows": 1484
+      "last_date": "2026-12-18 18:30",
+      "rows": 1528
     },
     "es": {
       "name": "🇪🇸 スペイン（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 19:00",
-      "rows": 1481
+      "last_date": "2026-12-18 19:00",
+      "rows": 1529
     },
     "uk": {
       "name": "🇬🇧 イギリス（Energy-Charts）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-17 16:30",
-      "rows": 1474
+      "last_date": "2026-12-18 16:30",
+      "rows": 1522
     },
     "ua_cbpf": {
       "name": "🇺🇦 ウクライナ（ライブ越境潮流・ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-17 19:30",
-      "rows": 1484
+      "last_date": "2026-12-18 18:30",
+      "rows": 1530
     },
     "ua_monthly": {
       "name": "🇺🇦 ウクライナ（電源構成 2014〜2022・Ember月次）",
