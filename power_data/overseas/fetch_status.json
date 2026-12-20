@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-20 06:36:14 JST",
-  "elapsed_sec": 89.9,
+  "updated_at_jst": "2026-12-20 15:15:32 JST",
+  "elapsed_sec": 71.8,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,7 +8,7 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 459,
+      "rows": 477,
       "errors": 0
     },
     "energy_charts": {
@@ -17,35 +17,35 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 262
+        "rows": 245
       },
       "de": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 522
+        "rows": 491
       },
       "fr": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 522
+        "rows": 490
       },
       "es": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 520
+        "rows": 490
       },
       "uk": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 514
+        "rows": 484
       }
     },
     "energy_charts_cbpf": {
@@ -54,28 +54,28 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 521
+        "rows": 491
       },
       "fr": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 521
+        "rows": 491
       },
       "es": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 521
+        "rows": 491
       },
       "ua": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 522
+        "rows": 492
       }
     },
     "ember": {
@@ -223,8 +223,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-19 13:00",
-      "rows": 1563
+      "last_date": "2026-12-19 22:00",
+      "rows": 1581
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
@@ -263,48 +263,48 @@
       "group": "欧州 ENTSO-E",
       "resolution": "1h",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-19 20:00",
-      "rows": 790
+      "last_date": "2026-12-20 03:00",
+      "rows": 797
     },
     "de": {
       "name": "🇩🇪 ドイツ（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-19 19:30",
-      "rows": 1578
+      "last_date": "2026-12-20 04:00",
+      "rows": 1595
     },
     "fr": {
       "name": "🇫🇷 フランス（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-19 19:30",
-      "rows": 1578
+      "last_date": "2026-12-20 03:30",
+      "rows": 1594
     },
     "es": {
       "name": "🇪🇸 スペイン（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-19 18:30",
-      "rows": 1576
+      "last_date": "2026-12-20 03:30",
+      "rows": 1594
     },
     "uk": {
       "name": "🇬🇧 イギリス（Energy-Charts）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-19 16:30",
-      "rows": 1570
+      "last_date": "2026-12-20 01:30",
+      "rows": 1588
     },
     "ua_cbpf": {
       "name": "🇺🇦 ウクライナ（ライブ越境潮流・ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-19 18:30",
-      "rows": 1578
+      "last_date": "2026-12-20 03:30",
+      "rows": 1596
     },
     "ua_monthly": {
       "name": "🇺🇦 ウクライナ（電源構成 2014〜2022・Ember月次）",
