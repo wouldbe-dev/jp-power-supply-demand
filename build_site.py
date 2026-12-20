@@ -603,6 +603,16 @@ INDEX_HTML = r"""<!DOCTYPE html>
       background: rgba(56,189,248,0.10);
       font-weight: 600;
     }
+    .energy-table tr.row-ctrl {
+      background: rgba(255,140,36,0.12);
+      font-weight: 600;
+    }
+    .energy-subhead {
+      margin: 14px 0 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffb347;
+    }
     .energy-table .indent-1 { padding-left: 24px; }
     .energy-table .indent-2 { padding-left: 42px; color: #d7e0f2; }
     .swatch {
@@ -1080,9 +1090,9 @@ function fmtGWh(gwh) {
   return gwh.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 }
 
-function fmtPct(num, denom) {
+function fmtPct(num, denom, digits = 1) {
   if (!denom || denom <= 0 || num === null || num === undefined || !Number.isFinite(num)) return '—';
-  return (num / denom * 100).toFixed(1) + '%';
+  return (num / denom * 100).toFixed(digits) + '%';
 }
 
 function computeEnergySummary(data, grain, resolution) {
@@ -1096,12 +1106,10 @@ function computeEnergySummary(data, grain, resolution) {
   }
   const genCols = GEN_POSITIVE_COLS.filter(c => data.c[c]);
   const reCols = RE_ALL_COLS.filter(c => data.c[c]);
-  const vreCtrlCols = ['太陽光制御','風力制御'].filter(c => data.c[c]);
-  const allReCtrlCols = ['太陽光制御','風力制御','バイオマス出力制御量'].filter(c => data.c[c]);
 
   let demGWh = 0, demHours = 0, genGWh = 0, reGWh = 0;
   let solGWh = 0, wndGWh = 0, bioGWh = 0, nucGWh = 0;
-  let vreCtrlGWh = 0, allReCtrlGWh = 0, totalHours = 0;
+  let solCtrlGWh = 0, wndCtrlGWh = 0, bioCtrlGWh = 0, totalHours = 0;
 
   for (let i = 0; i < n; i++) {
     const hrs = stepHours(data.x[i], grain, resolution, data.bucket_days, i);
@@ -1143,15 +1151,17 @@ function computeEnergySummary(data, grain, resolution) {
     const nv = data.c['原子力']?.[i];
     if (nv > 0) nucGWh += nv * toGWh;
 
-    for (const col of vreCtrlCols) {
-      const v = data.c[col][i];
-      if (v !== null && v !== undefined && Number.isFinite(v)) vreCtrlGWh += Math.abs(v) * toGWh;
-    }
-    for (const col of allReCtrlCols) {
-      const v = data.c[col][i];
-      if (v !== null && v !== undefined && Number.isFinite(v)) allReCtrlGWh += Math.abs(v) * toGWh;
-    }
+    const sc = data.c['太陽光制御']?.[i];
+    if (sc !== null && sc !== undefined && Number.isFinite(sc)) solCtrlGWh += Math.abs(sc) * toGWh;
+    const wc = data.c['風力制御']?.[i];
+    if (wc !== null && wc !== undefined && Number.isFinite(wc)) wndCtrlGWh += Math.abs(wc) * toGWh;
+    const bc = data.c['バイオマス出力制御量']?.[i];
+    if (bc !== null && bc !== undefined && Number.isFinite(bc)) bioCtrlGWh += Math.abs(bc) * toGWh;
   }
+
+  const vreCtrlGWh = solCtrlGWh + wndCtrlGWh;
+  const allReCtrlGWh = vreCtrlGWh + bioCtrlGWh;
+  const hasCtrl = Boolean(hasCol['太陽光制御'] || hasCol['風力制御'] || hasCol['バイオマス出力制御量']);
 
   return {
     demGWh,
@@ -1160,11 +1170,16 @@ function computeEnergySummary(data, grain, resolution) {
     reGWh,
     solGWh,
     wndGWh,
+    bioGWh,
     vreGWh: solGWh + wndGWh,
     bioGenGWh: solGWh + wndGWh + bioGWh,
     nucGWh,
+    solCtrlGWh,
+    wndCtrlGWh,
+    bioCtrlGWh,
     vreCtrlGWh,
     allReCtrlGWh,
+    hasCtrl,
     totalHours,
     byCol,
     hasCol,
@@ -1267,6 +1282,45 @@ function renderEnergyTable(elId, s, opts) {
     </tr>`);
   }
 
+  let ctrlHtml = '';
+  if (s.hasCtrl) {
+    const ctrlRows = [];
+    const addCtrlRow = (cls, indentCls, labelHtml, ctrlVal, genVal) => {
+      const pot = genVal + ctrlVal;
+      ctrlRows.push(`<tr class="${cls}">
+        <td class="${indentCls}">${labelHtml}</td>
+        <td class="num">${fmtGWh(ctrlVal)}</td>
+        <td class="num">${fmtGWh(genVal)}</td>
+        <td class="num">${fmtGWh(pot)}</td>
+        <td class="num">${fmtPct(ctrlVal, pot, 2)}</td>
+      </tr>`);
+    };
+    addCtrlRow('row-ctrl', '', `<span class="swatch" style="background:#ff8c24"></span>VRE出力制御 計（太陽＋風力）`, s.vreCtrlGWh, s.vreGWh);
+    addCtrlRow('', 'indent-1', `${dot('太陽光制御', '#b45309')}├ 太陽光`, s.solCtrlGWh, s.solGWh);
+    addCtrlRow('', 'indent-1', `${dot('風力制御', '#0f766e')}└ 風力`, s.wndCtrlGWh, s.wndGWh);
+    if (s.hasCol['バイオマス出力制御量'] || s.bioCtrlGWh > 0) {
+      addCtrlRow('', '', `${dot('バイオマス出力制御量', '#3d702a')}バイオマス`, s.bioCtrlGWh, s.bioGWh);
+      addCtrlRow('row-total', '', `<span class="swatch" style="background:#f472b6"></span>再エネ出力制御 合計（太陽＋風力＋バイオ）`, s.allReCtrlGWh, s.bioGenGWh);
+    }
+    ctrlHtml = `
+      <div class="energy-subhead">🔻 出力制御量の内訳（太陽光・風力・バイオマス）</div>
+      <div style="overflow-x:auto">
+        <table class="energy-table">
+          <thead>
+            <tr>
+              <th>出力制御区分</th>
+              <th class="num">制御電力量 (GWh)</th>
+              <th class="num">発電実績 (GWh)</th>
+              <th class="num">発電可能量 (GWh)</th>
+              <th class="num">出力制御率 (%)</th>
+            </tr>
+          </thead>
+          <tbody>${ctrlRows.join('')}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
   box.innerHTML = `
     <details open class="energy-summary">
       <summary>
@@ -1287,9 +1341,10 @@ function renderEnergyTable(elId, s, opts) {
           <tbody>${rows.join('')}</tbody>
         </table>
       </div>
+      ${ctrlHtml}
       <div class="energy-note">
         ※発電電力量は各ステップ・集計バケットの実時間（30分=0.5h、1時間=1h、日次=24h、週次/月次は実日数×24h、月次/年次統計は暦日数×24h）を掛けて積算。<br>
-        ※総発電電力量＝エリア内電源の正値合計（連系線移入・揚水動力・蓄電池充電・出力制御は除く）。再エネ比率は「対需要」と「対総発電」の両方を併記しています。
+        ※総発電電力量＝エリア内電源の正値合計（連系線移入・揚水動力・蓄電池充電・出力制御は除く）。出力制御率＝制御電力量 ÷ 発電可能量（発電実績＋制御電力量）。
       </div>
     </details>
   `;
@@ -1481,17 +1536,19 @@ async function renderStack() {
   const bioCtrlCols = ['太陽光制御','風力制御','バイオマス出力制御量'].filter(c => data.c[c]);
 
   const reShare = [], vreShare = [], solShare = [], wndShare = [];
-  const vreCtrlRate = [], allReCtrlRate = [], nucShare = [];
+  const vreCtrlRate = [], solCtrlRate = [], wndCtrlRate = [], allReCtrlRate = [], nucShare = [];
   let sumJp = 0, cntJp = 0;
 
   for (let i = 0; i < n; i++) {
     const dem = data.c['需要']?.[i];
-    let re = 0, vreCtrl = 0, bioGen = 0, bioCtrl = 0;
+    let re = 0, bioGen = 0, bioCtrl = 0;
     for (const c of reCols) { const v = data.c[c][i]; if (v > 0) re += v; }
     const sol = Math.max(0, data.c['太陽光']?.[i] || 0);
     const wnd = Math.max(0, data.c['風力']?.[i] || 0);
     const vre = sol + wnd;
-    for (const c of vreCtrlCols) { const v = data.c[c][i]; if (v !== null && v !== undefined) vreCtrl += Math.abs(v); }
+    const solCtrl = Math.abs(data.c['太陽光制御']?.[i] || 0);
+    const wndCtrl = Math.abs(data.c['風力制御']?.[i] || 0);
+    const vreCtrl = solCtrl + wndCtrl;
     for (const c of bioGenCols) { const v = data.c[c][i]; if (v > 0) bioGen += v; }
     for (const c of bioCtrlCols) { const v = data.c[c][i]; if (v !== null && v !== undefined) bioCtrl += Math.abs(v); }
     const nuc = Math.max(0, data.c['原子力']?.[i] || 0);
@@ -1508,6 +1565,10 @@ async function renderStack() {
     }
     const vreDenom = vre + vreCtrl;
     vreCtrlRate.push(vreDenom > 0 ? Math.min(100, Math.round((vreCtrl / vreDenom) * 1000) / 10) : 0);
+    const solDenom = sol + solCtrl;
+    solCtrlRate.push(solDenom > 0 ? Math.min(100, Math.round((solCtrl / solDenom) * 1000) / 10) : 0);
+    const wndDenom = wnd + wndCtrl;
+    wndCtrlRate.push(wndDenom > 0 ? Math.min(100, Math.round((wndCtrl / wndDenom) * 1000) / 10) : 0);
     const bioDenom = bioGen + bioCtrl;
     allReCtrlRate.push(bioDenom > 0 ? Math.min(100, Math.round((bioCtrl / bioDenom) * 1000) / 10) : 0);
 
@@ -1545,6 +1606,9 @@ async function renderStack() {
   const kpiRe = energy.demGWh > 0 ? (energy.reGWh / energy.demGWh * 100) : 0;
   const kpiVre = energy.demGWh > 0 ? (energy.vreGWh / energy.demGWh * 100) : 0;
   const kpiVreCtrl = (energy.vreGWh + energy.vreCtrlGWh) > 0 ? (energy.vreCtrlGWh / (energy.vreGWh + energy.vreCtrlGWh) * 100) : 0;
+  const kpiSolCtrl = (energy.solGWh + energy.solCtrlGWh) > 0 ? (energy.solCtrlGWh / (energy.solGWh + energy.solCtrlGWh) * 100) : 0;
+  const kpiWndCtrl = (energy.wndGWh + energy.wndCtrlGWh) > 0 ? (energy.wndCtrlGWh / (energy.wndGWh + energy.wndCtrlGWh) * 100) : 0;
+  const kpiBioCtrl = (energy.bioGWh + energy.bioCtrlGWh) > 0 ? (energy.bioCtrlGWh / (energy.bioGWh + energy.bioCtrlGWh) * 100) : 0;
   const kpiAllReCtrl = (energy.bioGenGWh + energy.allReCtrlGWh) > 0 ? (energy.allReCtrlGWh / (energy.bioGenGWh + energy.allReCtrlGWh) * 100) : 0;
   const kpiNuc = energy.demGWh > 0 ? (energy.nucGWh / energy.demGWh * 100) : 0;
   const avgJp = cntJp ? (sumJp / cntJp) : null;
@@ -1559,8 +1623,8 @@ async function renderStack() {
     <div class="kpi"><div class="k-label">☀ 太陽光（発電量 / 比率）</div><div class="k-val" style="color:#ff8c24">${fmtEnergyCard(energy.solGWh)}</div><div class="k-sub">対需要 ${fmtPct(energy.solGWh, energy.demGWh)} ｜ 再エネ内 ${fmtPct(energy.solGWh, energy.reGWh)}</div></div>
     <div class="kpi"><div class="k-label">🌀 風力（発電量 / 比率）</div><div class="k-val" style="color:#26d0a8">${fmtEnergyCard(energy.wndGWh)}</div><div class="k-sub">対需要 ${fmtPct(energy.wndGWh, energy.demGWh)} ｜ 再エネ内 ${fmtPct(energy.wndGWh, energy.reGWh)}</div></div>
     <div class="kpi"><div class="k-label">原子力（対需要比率 / 発電量）</div><div class="k-val" style="color:#ffd43b">${kpiNuc.toFixed(1)}%</div><div class="k-sub">${fmtEnergyCard(energy.nucGWh)} ｜ 対総発電 ${fmtPct(energy.nucGWh, energy.genGWh)}</div></div>
-    <div class="kpi"><div class="k-label">VRE出力制御率</div><div class="k-val" style="color:#ff8c24">${kpiVreCtrl.toFixed(2)}%</div><div class="k-sub">制御量 ${fmtEnergyCard(energy.vreCtrlGWh)}（太陽+風力）</div></div>
-    <div class="kpi"><div class="k-label">再エネ全体制御率</div><div class="k-val" style="color:#f472b6">${kpiAllReCtrl.toFixed(2)}%</div><div class="k-sub">制御量 ${fmtEnergyCard(energy.allReCtrlGWh)}（+バイオマス）</div></div>
+    <div class="kpi"><div class="k-label">VRE出力制御率（太陽＋風力）</div><div class="k-val" style="color:#ff8c24">${kpiVreCtrl.toFixed(2)}%</div><div class="k-sub">計 ${fmtEnergyCard(energy.vreCtrlGWh)}（☀ ${fmtEnergyCard(energy.solCtrlGWh)} / ${kpiSolCtrl.toFixed(2)}% ｜ 🌀 ${fmtEnergyCard(energy.wndCtrlGWh)} / ${kpiWndCtrl.toFixed(2)}%）</div></div>
+    <div class="kpi"><div class="k-label">再エネ全体制御率（+バイオ）</div><div class="k-val" style="color:#f472b6">${kpiAllReCtrl.toFixed(2)}%</div><div class="k-sub">計 ${fmtEnergyCard(energy.allReCtrlGWh)}（バイオ ${fmtEnergyCard(energy.bioCtrlGWh)} / ${kpiBioCtrl.toFixed(2)}%）</div></div>
     <div class="kpi"><div class="k-label">JEPX平均価格</div><div class="k-val" style="color:#00f5ff">${avgJp !== null ? avgJp.toFixed(2) + ' 円' : '—'}</div><div class="k-sub">円/kWh（${jepxType === 'area' ? 'エリアP' : 'システムP'}）</div></div>
   `;
 
@@ -1577,6 +1641,8 @@ async function renderStack() {
     { x: data.x, y: wndShare, name: '風力比率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#26d0a8', width: 1.5, dash: 'dot' } },
     { x: data.x, y: nucShare, name: '原発比率(%)', type: 'scatter', mode: 'lines', line: { color: '#ffd43b', width: 1.8 } },
     { x: data.x, y: vreCtrlRate, name: 'VRE制御率(太陽+風力)(%)', type: 'scatter', mode: 'lines', line: { color: '#ff8c24', width: 1.8 } },
+    { x: data.x, y: solCtrlRate, name: '太陽光制御率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#d97706', width: 1.5, dash: 'dot' } },
+    { x: data.x, y: wndCtrlRate, name: '風力制御率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#14b8a6', width: 1.5, dash: 'dot' } },
     { x: data.x, y: allReCtrlRate, name: '再エネ全体制御率(太陽+風力+バイオ)(%)', type: 'scatter', mode: 'lines', line: { color: '#f472b6', width: 1.6, dash: 'dash' } },
   ];
   const shareShapes = maxShareVal > 100 ? [{
