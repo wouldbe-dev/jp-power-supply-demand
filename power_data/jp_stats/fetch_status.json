@@ -1,15 +1,13 @@
 {
-  "updated_at_jst": "2026-12-20 18:56 JST",
+  "updated_at_jst": "2026-12-20 19:48 JST",
   "stte": {
     "status": "unchanged",
     "years": 35,
     "latest_fy": 2024
   },
   "hosoku": {
-    "status": "updated",
-    "years": 10,
-    "latest_fy": 2025,
-    "rows": 10
+    "status": "unchanged",
+    "files": 9
   },
   "ember_jp": {
     "monthly": {
