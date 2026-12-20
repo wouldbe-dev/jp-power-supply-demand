@@ -35,6 +35,7 @@ from pathlib import Path
 import openpyxl
 import pandas as pd
 import requests
+import xlrd
 
 import power_core as core
 
@@ -605,23 +606,42 @@ def fetch_ember_japan(log_cb=None) -> dict:
 
 
 # ══════════════════════════════════════════════════════════
-# 4. ローカル投入：電力調査統計 Excel（1-1 設備容量 / 2-1 発電実績）自動パース
+# 4. ローカル投入：電力調査統計 Excel（2014 H26〜2026 全フォーマット対応）
+#    - 1-1-H26/H27.xls, 1-H28/H29/2018.xlsx, 1-1-2019..2026.xlsx -> 電気事業者 月次設備容量 (GW)
+#    - 2-1-H26/H27.xls, 2-1-H28..2026.xlsx                      -> 電気事業者 月次発電実績 (GWh)
+#    - 5-1 / 5-2 / jikahatsu2024..2025                          -> 自家用発電所 年度設備容量(GW)・発電/自家消費(GWh)
 # ══════════════════════════════════════════════════════════
 
 def _extract_fy_from_filename(name: str) -> int | None:
-    m = re.search(r'(20\d{2})', name)
-    return int(m.group(1)) if m else None
+    s = unicodedata.normalize('NFKC', name)
+    m = re.search(r'(20\d{2})', s)
+    if m:
+        return int(m.group(1))
+    m = re.search(r'[hH](\d{2})', s)
+    if m:
+        return 1988 + int(m.group(1))
+    m = re.search(r'[rR](\d{1,2})', s)
+    if m:
+        return 2018 + int(m.group(1))
+    return None
 
 
 def _month_from_sheet_name(sname: str, fy: int) -> str | None:
     s = unicodedata.normalize('NFKC', sname).strip()
+    if any(k in s for k in ('Sheet', '年度計', '参考', '訂正', '合計')):
+        return None
+    m = re.match(r'^(20\d{2})\.(\d{1,2})$', s)
+    if m:
+        return f'{int(m.group(1)):04d}-{int(m.group(2)):02d}'
+    m = re.match(r'^[hH](\d{2})\.(\d{1,2})$', s)
+    if m:
+        return f'{1988 + int(m.group(1)):04d}-{int(m.group(2)):02d}'
+    m = re.match(r'^[rR](\d{1,2})\.(\d{1,2})$', s)
+    if m:
+        return f'{2018 + int(m.group(1)):04d}-{int(m.group(2)):02d}'
     m = re.search(r'(\d{4})年(\d{1,2})月', s)
     if m:
         return f'{int(m.group(1)):04d}-{int(m.group(2)):02d}'
-    m = re.search(r'令和\s*(元|\d+)\s*年\s*(\d{1,2})\s*月', s)
-    if m:
-        y = 2018 + (1 if m.group(1) == '元' else int(m.group(1)))
-        return f'{y:04d}-{int(m.group(2)):02d}'
     m = re.search(r'^(\d{1,2})月', s)
     if m:
         mo = int(m.group(1))
@@ -630,65 +650,517 @@ def _month_from_sheet_name(sname: str, fy: int) -> str | None:
     return None
 
 
-def _parse_ep002_total_sheet(ws, scale: float) -> dict[str, float] | None:
-    """電力調査統計 1-1（出力kW）または 2-1（発電実績千kWh）の1シートから全国合計行を抽出。"""
+def _parse_ep002_1_1_xlsx_sheet(ws) -> dict[str, float] | None:
+    """2016〜2026年度 (1-H28/H29/2018, 1-1-2019..2026 .xlsx) の1か月シートから最大出力(GW)を抽出。"""
     rows = list(ws.iter_rows(values_only=True))
-    # 「合計」または「総計」行と、ヘッダー列（水力・火力・原子力・風力・太陽光・地熱・バイオマス等）を探す
-    col_map: dict[str, int] = {}
-    hdr_end = 0
-    for r_idx, row in enumerate(rows[:20]):
-        joined = ' '.join(_norm_txt(c) for c in row if c is not None)
-        if any(k in joined for k in ('水力', '火力', '原子力', '太陽光', '風力')):
-            hdr_end = max(hdr_end, r_idx)
-            for c_idx, val in enumerate(row):
-                t = _norm_txt(val)
-                if not t:
-                    continue
-                if t in ('合計', '総計', '出力計', '発電実績計') and '合計' not in col_map:
-                    col_map['合計'] = c_idx
-                elif '水力' in t and '揚水' not in t and '水力' not in col_map:
-                    col_map['水力'] = c_idx
-                elif '石炭' in t and '石炭' not in col_map:
-                    col_map['石炭'] = c_idx
-                elif ('LNG' in t or '天然ガス' in t) and 'LNG' not in col_map:
-                    col_map['LNG'] = c_idx
-                elif '石油' in t and '石油' not in col_map:
-                    col_map['石油'] = c_idx
-                elif t == '火力' or ('火力' in t and '計' in t):
-                    col_map['火力計'] = c_idx
-                elif '原子力' in t and '原子力' not in col_map:
-                    col_map['原子力'] = c_idx
-                elif '風力' in t and '風力' not in col_map:
-                    col_map['風力'] = c_idx
-                elif '太陽光' in t and '太陽光' not in col_map:
-                    col_map['太陽光'] = c_idx
-                elif '地熱' in t and '地熱' not in col_map:
-                    col_map['地熱'] = c_idx
-                elif 'バイオマス' in t and 'バイオマス' not in col_map:
-                    col_map['バイオマス'] = c_idx
-                elif '廃棄物' in t and '廃棄物' not in col_map:
-                    col_map['廃棄物'] = c_idx
-
-    if len(col_map) < 3:
+    if len(rows) < 6:
         return None
 
-    # 「合計」「総計」「全国計」行を末尾側から探索
-    for row in reversed(rows[hdr_end + 1:]):
-        head = ''.join(_norm_txt(c) for c in row[:4] if c is not None)
-        if any(k in head for k in ('総計', '全国計', '合計', '計')):
+    r1 = [_norm_txt(v) for v in rows[1]]
+    r2 = [_norm_txt(v) for v in rows[2]]
+    r3 = [_norm_txt(v) for v in rows[3]]
+    ncols = max(len(r1), len(r2), len(r3))
+    r1 += [''] * (ncols - len(r1))
+    r2 += [''] * (ncols - len(r2))
+    r3 += [''] * (ncols - len(r3))
+
+    # 大区分・小区分の右方向フォワードフィル（結合セル展開）
+    grp = ''
+    sub = ''
+    col_map: dict[str, int] = {}
+    for c in range(ncols):
+        if r1[c]:
+            grp = r1[c]
+            sub = ''
+        if r2[c]:
+            sub = r2[c]
+        if '最大出力' not in r3[c]:
+            continue
+        if '水力' in grp:
+            if '一般' in sub:
+                col_map['水力_一般_GW'] = c
+            elif '揚水' in sub:
+                col_map['水力_揚水_GW'] = c
+            elif sub == '計':
+                col_map['水力_計_GW'] = c
+        elif '火力' in grp:
+            if '石炭' in sub:
+                col_map['火力_石炭_GW'] = c
+            elif 'LNG' in sub:
+                col_map['火力_LNG_GW'] = c
+            elif '石油' in sub:
+                col_map['火力_石油_GW'] = c
+            elif 'LPG' in sub:
+                col_map['火力_LPG_GW'] = c
+            elif 'その他ガス' in sub:
+                col_map['火力_その他ガス_GW'] = c
+            elif '歴青' in sub or '瀝青' in sub:
+                col_map['火力_歴青質_GW'] = c
+            elif sub == 'その他':
+                col_map['火力_その他_GW'] = c
+            elif sub == '計':
+                col_map['火力_計_GW'] = c
+        elif '原子力' in grp and '原子力_GW' not in col_map:
+            col_map['原子力_GW'] = c
+        elif '新エネルギー' in grp:
+            if '風力' in sub and '風力_GW' not in col_map:
+                col_map['風力_GW'] = c
+            elif '太陽光' in sub and '太陽光_GW' not in col_map:
+                col_map['太陽光_GW'] = c
+            elif '地熱' in sub and '地熱_GW' not in col_map:
+                col_map['地熱_GW'] = c
+            elif 'バイオマス' in sub and 'バイオマス_再掲_GW' not in col_map:
+                col_map['バイオマス_再掲_GW'] = c
+            elif '廃棄物' in sub and '廃棄物_再掲_GW' not in col_map:
+                col_map['廃棄物_再掲_GW'] = c
+            elif '蓄電池' in sub and '蓄電池_GW' not in col_map:
+                col_map['蓄電池_GW'] = c
+            elif sub == '計' and '新エネ_計_GW' not in col_map:
+                col_map['新エネ_計_GW'] = c
+        elif grp == 'その他' and 'その他_GW' not in col_map:
+            col_map['その他_GW'] = c
+        elif grp == '計' and '合計_GW' not in col_map:
+            col_map['合計_GW'] = c
+
+    if '合計_GW' not in col_map and '火力_計_GW' not in col_map:
+        return None
+
+    tot_row = None
+    for row in reversed(rows[4:]):
+        head = _norm_txt(row[0] if row else '')
+        if head in ('合計', '総計', '計'):
+            tot_row = row
+            break
+    # H28.4/H28.5/2024.3等、A列の「合計」文字が抜けているシートのフォールバック
+    if tot_row is None and '合計_GW' in col_map:
+        ci_tot = col_map['合計_GW']
+        best_v = 0.0
+        for row in rows[4:]:
+            head = _norm_txt(row[0] if row else '')
+            if not head and ci_tot < len(row):
+                v = _to_float(row[ci_tot])
+                if v is not None and v > best_v:
+                    best_v = v
+                    tot_row = row
+    if tot_row is not None:
+        out: dict[str, float] = {}
+        for k, ci in col_map.items():
+            if ci < len(tot_row):
+                v = _to_float(tot_row[ci])
+                if v is not None:
+                    out[k] = round(v / 1e6, 3)  # kW -> GW
+        if out.get('合計_GW', 0) > 0:
+            return out
+    return None
+
+
+def _parse_ep002_2_1_xlsx_sheet(ws) -> dict[str, float] | None:
+    """2016〜2026年度 (2-1-H28..2026 .xlsx) の1か月シートから発電実績(GWh)を抽出。"""
+    rows = list(ws.iter_rows(values_only=True))
+    if len(rows) < 5:
+        return None
+
+    r1 = [_norm_txt(v) for v in rows[1]]
+    r2 = [_norm_txt(v) for v in rows[2]]
+    ncols = max(len(r1), len(r2))
+    r1 += [''] * (ncols - len(r1))
+    r2 += [''] * (ncols - len(r2))
+
+    grp = ''
+    col_map: dict[str, int] = {}
+    for c in range(ncols):
+        if r1[c]:
+            grp = r1[c]
+        sub = r2[c]
+        if '水力' in grp:
+            if '一般' in sub:
+                col_map['水力_一般_GWh'] = c
+            elif '揚水' in sub:
+                col_map['水力_揚水_GWh'] = c
+            elif sub == '計':
+                col_map['水力_計_GWh'] = c
+        elif '火力' in grp:
+            if '石炭' in sub:
+                col_map['火力_石炭_GWh'] = c
+            elif 'LNG' in sub:
+                col_map['火力_LNG_GWh'] = c
+            elif '石油' in sub:
+                col_map['火力_石油_GWh'] = c
+            elif 'LPG' in sub:
+                col_map['火力_LPG_GWh'] = c
+            elif 'その他ガス' in sub:
+                col_map['火力_その他ガス_GWh'] = c
+            elif '歴青' in sub or '瀝青' in sub:
+                col_map['火力_歴青質_GWh'] = c
+            elif sub == 'その他':
+                col_map['火力_その他_GWh'] = c
+            elif sub == '計':
+                col_map['火力_計_GWh'] = c
+        elif '原子力' in grp and '原子力_GWh' not in col_map:
+            col_map['原子力_GWh'] = c
+        elif '新エネルギー' in grp:
+            if '風力' in sub and '風力_GWh' not in col_map:
+                col_map['風力_GWh'] = c
+            elif '太陽光' in sub and '太陽光_GWh' not in col_map:
+                col_map['太陽光_GWh'] = c
+            elif '地熱' in sub and '地熱_GWh' not in col_map:
+                col_map['地熱_GWh'] = c
+            elif 'バイオマス' in sub and 'バイオマス_再掲_GWh' not in col_map:
+                col_map['バイオマス_再掲_GWh'] = c
+            elif '廃棄物' in sub and '廃棄物_再掲_GWh' not in col_map:
+                col_map['廃棄物_再掲_GWh'] = c
+            elif '蓄電池' in sub and '蓄電池_GWh' not in col_map:
+                col_map['蓄電池_GWh'] = c
+            elif sub == '計' and '新エネ_計_GWh' not in col_map:
+                col_map['新エネ_計_GWh'] = c
+        elif grp == 'その他' and 'その他_GWh' not in col_map:
+            col_map['その他_GWh'] = c
+        elif grp == '計' and '合計_GWh' not in col_map:
+            col_map['合計_GWh'] = c
+
+    if '合計_GWh' not in col_map and '火力_計_GWh' not in col_map:
+        return None
+
+    tot_row = None
+    for row in reversed(rows[3:]):
+        head = _norm_txt(row[0] if row else '')
+        if head in ('合計', '総計', '計'):
+            tot_row = row
+            break
+    if tot_row is None and '合計_GWh' in col_map:
+        ci_tot = col_map['合計_GWh']
+        best_v = 0.0
+        for row in rows[3:]:
+            head = _norm_txt(row[0] if row else '')
+            if not head and ci_tot < len(row):
+                # 末尾の「電気事業者以外からの受電」行(備考の後)より上を優先
+                if any('備考' in _norm_txt(x) for x in row[:5]):
+                    break
+                v = _to_float(row[ci_tot])
+                if v is not None and v > best_v:
+                    best_v = v
+                    tot_row = row
+    if tot_row is not None:
+        out: dict[str, float] = {}
+        for k, ci in col_map.items():
+            if ci < len(tot_row):
+                v = _to_float(tot_row[ci])
+                if v is not None:
+                    out[k] = round(v / 1e3, 2)  # 1,000kWh -> GWh
+        if out.get('合計_GWh', 0) > 0:
+            return out
+    return None
+
+
+def _parse_ep002_1_1_xls_sheet(ws) -> dict[str, float] | None:
+    """2014〜2015年度 (1-1-H26/H27 .xls, 単位: 1,000kW) の1か月シートから認可出力(GW)を抽出。"""
+    if ws.nrows < 10:
+        return None
+    r1 = [_norm_txt(ws.cell_value(1, c)) for c in range(ws.ncols)]
+    r2 = [_norm_txt(ws.cell_value(2, c)) for c in range(ws.ncols)]
+    r3 = [_norm_txt(ws.cell_value(3, c)) for c in range(ws.ncols)]
+
+    grp = ''
+    sub = ''
+    col_map: dict[str, int] = {}
+    for c in range(ws.ncols):
+        if r1[c]:
+            grp = r1[c]
+            sub = ''
+        if r2[c]:
+            sub = r2[c]
+        if '最大出力' not in r3[c]:
+            continue
+        if grp == '合計':
+            col_map['合計_GW'] = c
+        elif '水力' in grp:
+            col_map['水力_計_GW'] = c
+        elif '火力' in grp and sub == '計':
+            col_map['火力_計_GW'] = c
+        elif '原子力' in grp:
+            col_map['原子力_GW'] = c
+        elif '新エネルギー' in grp:
+            if '風力' in sub:
+                col_map['風力_GW'] = c
+            elif '太陽光' in sub:
+                col_map['太陽光_GW'] = c
+            elif '地熱' in sub:
+                col_map['地熱_GW'] = c
+
+    # 合計行（H26/H27では「合計」の行が移動用、その次の行が全社合計なので大きい方を採用）
+    for r in range(ws.nrows - 1, 4, -1):
+        head = _norm_txt(ws.cell_value(r, 0))
+        if head == '合計':
+            cand_rows = [r]
+            if r + 1 < ws.nrows and not _norm_txt(ws.cell_value(r + 1, 0)):
+                cand_rows.append(r + 1)
+            best_row = max(cand_rows, key=lambda ri: _to_float(ws.cell_value(ri, col_map.get('合計_GW', 3))) or 0.0)
             out: dict[str, float] = {}
             for k, ci in col_map.items():
-                if ci < len(row):
-                    v = _to_float(row[ci])
-                    if v is not None:
-                        out[k] = round(v * scale, 2)
-            if out and max(out.values()) > 0:
+                v = _to_float(ws.cell_value(best_row, ci))
+                if v is not None:
+                    out[k] = round(v / 1e3, 3)  # 1,000kW -> GW
+            if out.get('合計_GW', 0) > 0:
                 return out
     return None
 
 
+def _parse_ep002_2_1_xls_sheet(ws) -> dict[str, float] | None:
+    """2014〜2015年度 (2-1-H26/H27 .xls, 単位: 1,000kWh) の1か月シートから発電実績(GWh)を抽出。"""
+    if ws.nrows < 8:
+        return None
+    tot_col = None
+    for c in range(ws.ncols - 1, 0, -1):
+        if '合計' in _norm_txt(ws.cell_value(1, c)) or '合計' in _norm_txt(ws.cell_value(2, c)):
+            tot_col = c
+            break
+    if tot_col is None:
+        return None
+
+    row_key_map = {
+        '水力': '水力_計_GWh',
+        '火力': '火力_計_GWh',
+        '原子力': '原子力_GWh',
+        '風力': '風力_GWh',
+        '太陽光': '太陽光_GWh',
+        '地熱': '地熱_GWh',
+        'バイオマス': 'バイオマス_再掲_GWh',
+        '廃棄物': '廃棄物_再掲_GWh',
+        '合計': '合計_GWh',
+    }
+    out: dict[str, float] = {}
+    for r in range(3, ws.nrows):
+        lbl = _norm_txt(ws.cell_value(r, 0))
+        if lbl in row_key_map:
+            v = _to_float(ws.cell_value(r, tot_col))
+            if v is not None:
+                out[row_key_map[lbl]] = round(v / 1e3, 2)  # 1,000kWh -> GWh
+    return out if out.get('合計_GWh', 0) > 0 else None
+
+
+def _parse_jikahatsu_2024plus(fp: Path, fy: int) -> dict[str, float | int] | None:
+    """jikahatsu2024.xlsx / jikahatsu2025.xlsx から自家用発電所 年度実績(GW / GWh)を抽出。"""
+    wb = openpyxl.load_workbook(fp, data_only=True, read_only=True)
+    try:
+        ws = wb[wb.sheetnames[0]]
+        rec: dict[str, float | int] = {'FY': fy}
+        in_nat = False
+        for row in ws.iter_rows(values_only=True):
+            c0 = _norm_txt(row[0] if row else '')
+            if c0 == '全国合計':
+                in_nat = True
+                continue
+            if not in_nat:
+                continue
+            if c0 == '北海道':
+                break
+            cap = _to_float(row[2] if len(row) > 2 else None)   # kW -> GW (/1e6)
+            gen = _to_float(row[3] if len(row) > 3 else None)   # kWh -> GWh (/1e6)
+            sell = _to_float(row[5] if len(row) > 5 else None)  # kWh -> GWh (/1e6)
+            slf = _to_float(row[10] if len(row) > 10 else None) # kWh -> GWh (/1e6)
+
+            def put(pfx: str):
+                if cap is not None:
+                    rec[f'cap_{pfx}_GW'] = round(cap / 1e6, 3)
+                if gen is not None:
+                    rec[f'gen_{pfx}_GWh'] = round(gen / 1e6, 2)
+                if slf is not None:
+                    rec[f'self_{pfx}_GWh'] = round(slf / 1e6, 2)
+                if sell is not None:
+                    rec[f'sell_{pfx}_GWh'] = round(sell / 1e6, 2)
+
+            if c0 == '(1)水力':
+                put('水力')
+            elif c0 == '(2)火力':
+                put('火力')
+            elif '(a)石炭' in c0:
+                put('石炭')
+            elif '(d)天然ガス' in c0:
+                put('天然ガス')
+            elif '(b)石油' in c0:
+                put('石油')
+            elif '(g)バイオマス' in c0:
+                put('バイオマス')
+            elif '(a)風力' in c0:
+                put('風力')
+            elif '(b)太陽光' in c0:
+                put('太陽光')
+            elif '(c)地熱' in c0:
+                put('地熱')
+            elif '(7)蓄電池' in c0:
+                put('蓄電池')
+            elif c0 == '合計':
+                put('合計')
+                break
+        return rec if rec.get('gen_合計_GWh', 0) > 0 else None
+    finally:
+        wb.close()
+
+
+def _parse_5_1_cap(fp: Path, fy: int) -> dict[str, float | int] | None:
+    """5-1-H26..2023 から年度末(3月末)の自家用発電所 認可出力(GW)を抽出。"""
+    rec: dict[str, float | int] = {'FY': fy}
+    if fp.suffix.lower() == '.xls':
+        wb = xlrd.open_workbook(str(fp))
+        sn = '下' if '下' in wb.sheet_names() else wb.sheet_names()[-1]
+        ws = wb.sheet_by_name(sn)
+        # col 4 = 全国 出力(kW)
+        out_col = 4
+        for r in range(3, ws.nrows):
+            c0 = _norm_txt(ws.cell_value(r, 0))
+            c1 = _norm_txt(ws.cell_value(r, 1))
+            v = _to_float(ws.cell_value(r, out_col))
+            if v is None:
+                continue
+            gw = round(v / 1e6, 3)
+            if c0 == '水力':
+                rec['cap_水力_GW'] = gw
+            elif c1 == '計' and 'cap_火力_GW' not in rec:
+                rec['cap_火力_GW'] = gw
+            elif c1 == '風力':
+                rec['cap_風力_GW'] = gw
+            elif c1 == '太陽光':
+                rec['cap_太陽光_GW'] = gw
+            elif c1 == '地熱':
+                rec['cap_地熱_GW'] = gw
+            elif c0 == '合計':
+                rec['cap_合計_GW'] = gw
+        return rec if rec.get('cap_合計_GW', 0) > 0 else None
+    else:
+        wb = openpyxl.load_workbook(fp, data_only=True, read_only=True)
+        try:
+            sn = wb.sheetnames[-1]  # 3月末シート (YYYY.3)
+            ws = wb[sn]
+            rows = list(ws.iter_rows(values_only=True))
+            # 2つ目の表「最大出力（kW）」の全国合計行を探す
+            sec_out = False
+            hdr = []
+            for r in rows:
+                c0 = _norm_txt(r[0] if r else '')
+                if '最大出力' in c0 or '認可出力' in c0 or '5-(1)-2' in c0:
+                    sec_out = True
+                if sec_out and ('水力' in [_norm_txt(x) for x in r] or '太陽光' in [_norm_txt(x) for x in r]):
+                    hdr = [_norm_txt(x) for x in r]
+                if sec_out and c0 in ('全国合計', '合計') and hdr:
+                    for ci, h in enumerate(hdr):
+                        if ci >= len(r):
+                            continue
+                        v = _to_float(r[ci])
+                        if v is None:
+                            continue
+                        gw = round(v / 1e6, 3)
+                        if h == '水力':
+                            rec['cap_水力_GW'] = gw
+                        elif h == '計' and ci <= 6:
+                            rec['cap_火力_GW'] = gw
+                        elif h == '風力':
+                            rec['cap_風力_GW'] = gw
+                        elif h == '太陽光':
+                            rec['cap_太陽光_GW'] = gw
+                        elif h == '地熱':
+                            rec['cap_地熱_GW'] = gw
+                        elif h == '合計':
+                            rec['cap_合計_GW'] = gw
+                    break
+            return rec if rec.get('cap_合計_GW', 0) > 0 else None
+        finally:
+            wb.close()
+
+
+def _parse_5_2_gen(fp: Path, fy: int) -> dict[str, float | int] | None:
+    """5-2-H26..2023 の年度計シートから自家用発電電力量・自家消費電力量(GWh)を抽出。"""
+    rec: dict[str, float | int] = {'FY': fy}
+    rows: list[list] = []
+    if fp.suffix.lower() == '.xls':
+        wb = xlrd.open_workbook(str(fp))
+        sn = next((s for s in wb.sheet_names() if '年度' in s), None)
+        if not sn:
+            return None
+        ws = wb.sheet_by_name(sn)
+        rows = [[ws.cell_value(r, c) for c in range(ws.ncols)] for r in range(ws.nrows)]
+    else:
+        wb = openpyxl.load_workbook(fp, data_only=True, read_only=True)
+        try:
+            sn = next((s for s in wb.sheetnames if '年度' in s), None)
+            if not sn:
+                return None
+            rows = [list(r) for r in wb[sn].iter_rows(values_only=True)]
+        finally:
+            wb.close()
+
+    # 「全国合計」ブロックの開始列を特定
+    nat_col = None
+    for r in rows[:5]:
+        for ci, v in enumerate(r):
+            if '全国合計' in _norm_txt(v) or _norm_txt(v) == '全国':
+                nat_col = ci
+                break
+        if nat_col is not None:
+            break
+    if nat_col is None:
+        return None
+
+    gen_col = nat_col
+    self_col = None
+    sell_col = None
+    for r in rows[1:5]:
+        for ci in range(nat_col, min(len(r), nat_col + 12)):
+            t = _norm_txt(r[ci])
+            if '自家消費' in t and self_col is None:
+                self_col = ci
+            elif t == '合計' and ci > nat_col + 1 and sell_col is None:
+                sell_col = ci
+
+    in_fuel = False
+    for r in rows[4:]:
+        c1 = _norm_txt(r[1] if len(r) > 1 else '')
+        c2 = _norm_txt(r[2] if len(r) > 2 else '')
+        c3 = _norm_txt(r[3] if len(r) > 3 else '')
+        if '燃料別' in c2:
+            in_fuel = True
+        if c1 in ('原子力', '新エネルギー等', '合計'):
+            in_fuel = False
+
+        def put(pfx: str):
+            gv = _to_float(r[gen_col] if gen_col < len(r) else None)
+            if gv is not None:
+                rec[f'gen_{pfx}_GWh'] = round(gv / 1e3, 2)  # 千kWh -> GWh
+            if self_col is not None and self_col < len(r):
+                sv = _to_float(r[self_col])
+                if sv is not None:
+                    rec[f'self_{pfx}_GWh'] = round(sv / 1e3, 2)
+            if sell_col is not None and sell_col < len(r):
+                ev = _to_float(r[sell_col])
+                if ev is not None:
+                    rec[f'sell_{pfx}_GWh'] = round(ev / 1e3, 2)
+
+        if c1 == '水力':
+            put('水力')
+        elif not in_fuel and c3 == '計' and 'gen_火力_GWh' not in rec:
+            put('火力')
+        elif in_fuel and c3 == '石炭':
+            put('石炭')
+        elif in_fuel and ('LNG' in c3 or '天然ガス' in c3):
+            put('天然ガス')
+        elif in_fuel and c3 == '石油':
+            put('石油')
+        elif c2 == '風力' or c3 == '風力':
+            put('風力')
+        elif c2 == '太陽光' or c3 == '太陽光':
+            put('太陽光')
+        elif c2 == '地熱' or c3 == '地熱':
+            put('地熱')
+        elif c2 == 'バイオマス' or c3 == 'バイオマス':
+            put('バイオマス')
+        elif c1 == '合計':
+            put('合計')
+            break
+
+    return rec if rec.get('gen_合計_GWh', 0) > 0 else None
+
+
 def parse_local_ep002(ep_dir: Path | None = None, log_cb=None) -> dict:
-    """power_data/meti_ep002/ に置かれた電力調査統計 Excel（1-1, 2-1）を自動パースする。"""
+    """power_data/meti_ep002/ に置かれた電力調査統計 Excel（2014 H26〜2026全形式）を一括パース。"""
     def log(msg: str):
         if log_cb:
             log_cb(msg)
@@ -697,58 +1169,116 @@ def parse_local_ep002(ep_dir: Path | None = None, log_cb=None) -> dict:
     if not ep_dir.exists():
         return {'status': 'no_local_files'}
 
-    xlsx_files = sorted(ep_dir.glob('*.xlsx'))
-    if not xlsx_files:
+    all_files = sorted(list(ep_dir.glob('*.xlsx')) + list(ep_dir.glob('*.xls')))
+    if not all_files:
         return {'status': 'no_local_files'}
 
     cap_rows = []
     gen_rows = []
+    jika_by_fy: dict[int, dict] = {}
     parsed_files = 0
 
-    for fp in xlsx_files:
+    for fp in all_files:
         if fp.stat().st_size < 1000:
             continue
         name = fp.name.lower()
         fy = _extract_fy_from_filename(name)
         if not fy:
             continue
-        is_cap = name.startswith('1-1-')
-        is_gen = name.startswith('2-1-')
-        if not (is_cap or is_gen):
-            continue
         try:
-            wb = openpyxl.load_workbook(fp, data_only=True, read_only=True)
-            try:
-                for sname in wb.sheetnames:
-                    ym = _month_from_sheet_name(sname, fy)
-                    if not ym:
-                        continue
-                    # 1-1: kW -> GW (/1e6), 2-1: 千kWh -> GWh (/1e3)
-                    scale = 1e-6 if is_cap else 1e-3
-                    rec = _parse_ep002_total_sheet(wb[sname], scale=scale)
-                    if rec:
-                        rec['YM'] = ym
-                        if is_cap:
+            # (A) 1-1-* / 1-h28 / 1-h29 / 1-2018 -> 電気事業者 設備容量(GW)
+            if re.match(r'^1-(?:1-)?(?:20\d{2}|h\d{2}|r\d{1,2})', name):
+                if fp.suffix.lower() == '.xls':
+                    wb = xlrd.open_workbook(str(fp))
+                    for sname in wb.sheet_names():
+                        ym = _month_from_sheet_name(sname, fy)
+                        if not ym:
+                            continue
+                        rec = _parse_ep002_1_1_xls_sheet(wb.sheet_by_name(sname))
+                        if rec:
+                            rec['YM'] = ym
                             cap_rows.append(rec)
-                        else:
-                            gen_rows.append(rec)
-            finally:
-                wb.close()
-            parsed_files += 1
-        except Exception as e:
-            log(f'[電力調査統計ローカル] ⚠ {fp.name}: {str(e)[:80]}')
+                else:
+                    wb = openpyxl.load_workbook(fp, data_only=True, read_only=True)
+                    try:
+                        for sname in wb.sheetnames:
+                            ym = _month_from_sheet_name(sname, fy)
+                            if not ym:
+                                continue
+                            rec = _parse_ep002_1_1_xlsx_sheet(wb[sname])
+                            if rec:
+                                rec['YM'] = ym
+                                cap_rows.append(rec)
+                    finally:
+                        wb.close()
+                parsed_files += 1
 
-    res = {'parsed_files': parsed_files}
+            # (B) 2-1-* -> 電気事業者 発電実績(GWh)
+            elif re.match(r'^2-1-(?:20\d{2}|h\d{2}|r\d{1,2})', name):
+                if fp.suffix.lower() == '.xls':
+                    wb = xlrd.open_workbook(str(fp))
+                    for sname in wb.sheet_names():
+                        ym = _month_from_sheet_name(sname, fy)
+                        if not ym:
+                            continue
+                        rec = _parse_ep002_2_1_xls_sheet(wb.sheet_by_name(sname))
+                        if rec:
+                            rec['YM'] = ym
+                            gen_rows.append(rec)
+                else:
+                    wb = openpyxl.load_workbook(fp, data_only=True, read_only=True)
+                    try:
+                        for sname in wb.sheetnames:
+                            ym = _month_from_sheet_name(sname, fy)
+                            if not ym:
+                                continue
+                            rec = _parse_ep002_2_1_xlsx_sheet(wb[sname])
+                            if rec:
+                                rec['YM'] = ym
+                                gen_rows.append(rec)
+                    finally:
+                        wb.close()
+                parsed_files += 1
+
+            # (C) jikahatsu2024+ -> 自家用 統合シート
+            elif name.startswith('jikahatsu'):
+                rec = _parse_jikahatsu_2024plus(fp, fy)
+                if rec:
+                    jika_by_fy.setdefault(fy, {'FY': fy}).update(rec)
+                    parsed_files += 1
+
+            # (D) 5-1-* -> 自家用 設備容量
+            elif name.startswith('5-1-'):
+                rec = _parse_5_1_cap(fp, fy)
+                if rec:
+                    jika_by_fy.setdefault(fy, {'FY': fy}).update(rec)
+                    parsed_files += 1
+
+            # (E) 5-2-* -> 自家用 発電実績・自家消費
+            elif name.startswith('5-2-'):
+                rec = _parse_5_2_gen(fp, fy)
+                if rec:
+                    jika_by_fy.setdefault(fy, {'FY': fy}).update(rec)
+                    parsed_files += 1
+        except Exception as e:
+            log(f'[電力調査統計ローカル] ⚠ {fp.name}: {str(e)[:90]}')
+
+    res: dict = {'parsed_files': parsed_files}
     if cap_rows:
-        df_c = pd.DataFrame(cap_rows).drop_duplicates(subset=['YM'], keep='last').set_index('YM')
+        df_c = pd.DataFrame(cap_rows).drop_duplicates(subset=['YM'], keep='last').set_index('YM').sort_index()
         st, detail = _safe_merge_table(JP_STATS_DIR / 'ep002_capacity_monthly.csv', df_c, 'YM')
-        log(f'[電力調査統計ローカル:設備容量] → {st} ({len(df_c)}か月)')
-        res['capacity'] = {'status': st, **detail}
+        log(f'[電力調査統計:設備容量] → {st} ({df_c.index.min()}〜{df_c.index.max()}, {len(df_c)}か月)')
+        res['capacity'] = {'status': st, 'first': str(df_c.index.min()), 'last': str(df_c.index.max()), **detail}
     if gen_rows:
-        df_g = pd.DataFrame(gen_rows).drop_duplicates(subset=['YM'], keep='last').set_index('YM')
+        df_g = pd.DataFrame(gen_rows).drop_duplicates(subset=['YM'], keep='last').set_index('YM').sort_index()
         st, detail = _safe_merge_table(JP_STATS_DIR / 'ep002_gen_monthly.csv', df_g, 'YM')
-        log(f'[電力調査統計ローカル:発電実績] → {st} ({len(df_g)}か月)')
-        res['generation'] = {'status': st, **detail}
+        log(f'[電力調査統計:発電実績] → {st} ({df_g.index.min()}〜{df_g.index.max()}, {len(df_g)}か月)')
+        res['generation'] = {'status': st, 'first': str(df_g.index.min()), 'last': str(df_g.index.max()), **detail}
+    if jika_by_fy:
+        df_j = pd.DataFrame(list(jika_by_fy.values())).set_index('FY').sort_index()
+        st, detail = _safe_merge_table(JP_STATS_DIR / 'ep002_jikahatsu_annual.csv', df_j, 'FY')
+        log(f'[電力調査統計:自家用] → {st} ({df_j.index.min()}〜{df_j.index.max()}年度, {len(df_j)}年度)')
+        res['jikahatsu'] = {'status': st, 'first': int(df_j.index.min()), 'last': int(df_j.index.max()), **detail}
     return res
 
 

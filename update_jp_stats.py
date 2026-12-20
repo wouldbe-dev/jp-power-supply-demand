@@ -50,7 +50,7 @@ def main() -> int:
         if dl_dir.exists():
             jcore.LOCAL_EP002_DIR.mkdir(parents=True, exist_ok=True)
             copied = 0
-            for pat in ('1-1-*.xlsx', '2-1-*.xlsx', 'jikahatsu*.xlsx'):
+            for pat in ('1-*.xlsx', '1-*.xls', '2-1-*.xlsx', '2-1-*.xls', '5-1-*.xlsx', '5-1-*.xls', '5-2-*.xlsx', '5-2-*.xls', 'jikahatsu*.xlsx'):
                 for fp in dl_dir.glob(pat):
                     if fp.stat().st_size > 1000:
                         dest = jcore.LOCAL_EP002_DIR / fp.name
