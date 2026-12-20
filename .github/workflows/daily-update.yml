@@ -24,12 +24,15 @@ on:
     paths:
       - 'power_core.py'
       - 'overseas_core.py'
+      - 'jp_stats_core.py'
       - 'update_data.py'
       - 'update_overseas.py'
+      - 'update_jp_stats.py'
       - 'build_site.py'
       - 'requirements.txt'
       - '.github/workflows/daily-update.yml'
       - 'power_data/**/okinawa_*.csv'
+      - 'power_data/jp_stats/ep002_*.csv'
 
 permissions:
   contents: write
@@ -79,6 +82,12 @@ jobs:
           PYTHONUTF8: '1'
           EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
         run: python update_overseas.py --days 10 --initial-days 35
+
+      - name: Fetch Japanese official statistics (e-Stat STTE, Hosoku, Ember JP capacity & monthly)
+        if: ${{ inputs.skip_download != true }}
+        env:
+          PYTHONUTF8: '1'
+        run: python update_jp_stats.py
 
       - name: Commit & push updated CSVs
         if: ${{ inputs.skip_download != true }}
