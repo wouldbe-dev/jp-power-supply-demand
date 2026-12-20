@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-20 19:48:20 JST",
-  "elapsed_sec": 80.2,
+  "updated_at_jst": "2026-12-20 20:11:58 JST",
+  "elapsed_sec": 82.1,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,7 +8,7 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 438,
+      "rows": 439,
       "errors": 0
     },
     "energy_charts": {
@@ -17,34 +17,34 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 250
+        "rows": 251
       },
       "de": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 499
+        "rows": 502
       },
       "fr": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 498
+        "rows": 502
       },
       "es": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 499
       },
       "uk": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 490
       }
     },
@@ -52,29 +52,29 @@
       "de": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 500
       },
       "fr": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 500
       },
       "es": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 500
       },
       "ua": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 502
       }
     },
@@ -223,8 +223,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-20 02:30",
-      "rows": 1590
+      "last_date": "2026-12-20 03:00",
+      "rows": 1591
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
@@ -263,24 +263,24 @@
       "group": "欧州 ENTSO-E",
       "resolution": "1h",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-20 08:00",
-      "rows": 802
+      "last_date": "2026-12-20 09:00",
+      "rows": 803
     },
     "de": {
       "name": "🇩🇪 ドイツ（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-20 08:00",
-      "rows": 1603
+      "last_date": "2026-12-20 09:30",
+      "rows": 1606
     },
     "fr": {
       "name": "🇫🇷 フランス（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-20 07:30",
-      "rows": 1602
+      "last_date": "2026-12-20 09:30",
+      "rows": 1606
     },
     "es": {
       "name": "🇪🇸 スペイン（ENTSO-E）",
