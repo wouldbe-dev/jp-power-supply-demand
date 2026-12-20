@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-20 20:11:58 JST",
-  "elapsed_sec": 82.1,
+  "updated_at_jst": "2026-12-21 06:52:48 JST",
+  "elapsed_sec": 70.8,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,7 +8,7 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 439,
+      "rows": 460,
       "errors": 0
     },
     "energy_charts": {
@@ -17,65 +17,65 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 251
+        "rows": 262
       },
       "de": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 502
+        "rows": 522
       },
       "fr": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 502
+        "rows": 522
       },
       "es": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 499
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 520
       },
       "uk": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 490
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 516
       }
     },
     "energy_charts_cbpf": {
       "de": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 500
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 523
       },
       "fr": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 500
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 523
       },
       "es": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 500
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 523
       },
       "ua": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 502
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 524
       }
     },
     "ember": {
@@ -223,8 +223,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-20 03:00",
-      "rows": 1591
+      "last_date": "2026-12-20 13:30",
+      "rows": 1612
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
@@ -263,48 +263,48 @@
       "group": "欧州 ENTSO-E",
       "resolution": "1h",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-20 09:00",
-      "rows": 803
+      "last_date": "2026-12-20 20:00",
+      "rows": 814
     },
     "de": {
       "name": "🇩🇪 ドイツ（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-20 09:30",
-      "rows": 1606
+      "last_date": "2026-12-20 19:30",
+      "rows": 1626
     },
     "fr": {
       "name": "🇫🇷 フランス（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-20 09:30",
-      "rows": 1606
+      "last_date": "2026-12-20 19:30",
+      "rows": 1626
     },
     "es": {
       "name": "🇪🇸 スペイン（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-20 08:00",
-      "rows": 1603
+      "last_date": "2026-12-20 18:30",
+      "rows": 1624
     },
     "uk": {
       "name": "🇬🇧 イギリス（Energy-Charts）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-20 04:30",
-      "rows": 1594
+      "last_date": "2026-12-20 17:30",
+      "rows": 1620
     },
     "ua_cbpf": {
       "name": "🇺🇦 ウクライナ（ライブ越境潮流・ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-20 08:30",
-      "rows": 1606
+      "last_date": "2026-12-20 19:30",
+      "rows": 1628
     },
     "ua_monthly": {
       "name": "🇺🇦 ウクライナ（電源構成 2014〜2022・Ember月次）",
