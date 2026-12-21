@@ -919,9 +919,10 @@ INDEX_HTML = r"""<!DOCTYPE html>
         <div class="ctrl-group" style="min-width:auto">
           <label>表示期間</label>
           <select id="js-span">
-            <option value="all">全期間</option>
-            <option value="2010" selected>2010年/年度以降</option>
-            <option value="2016">2016年/年度以降</option>
+            <option value="all" selected>全期間</option>
+            <option value="2004">2004年/年度以降</option>
+            <option value="2010">2010年/年度以降</option>
+            <option value="2016">2016年/年度以降（自由化後）</option>
           </select>
         </div>
         <div class="ctrl-group" style="min-width:auto">
