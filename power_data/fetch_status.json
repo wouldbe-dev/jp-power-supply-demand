@@ -1,11 +1,11 @@
 {
-  "updated_at_jst": "2026-12-21 10:41:30 JST",
-  "elapsed_sec": 156.6,
+  "updated_at_jst": "2026-12-21 10:47:16 JST",
+  "elapsed_sec": 151.0,
   "power_stats": {
     "new": 0,
-    "update": 8,
+    "update": 2,
     "protected": 1,
-    "skip": 1150,
+    "skip": 1156,
     "nodata": 0,
     "error": 8
   },
@@ -22,26 +22,14 @@
       {
         "month": "2026-12",
         "status": "protected_kept",
-        "existing_valid": 980,
+        "existing_valid": 981,
         "new_valid": 624,
         "merged_total": 1488,
         "added": 0,
         "updated": 0,
-        "preserved": 356,
+        "preserved": 357,
         "preserved_dropped": 0,
-        "preserved_blanked": 356
-      },
-      {
-        "month": "2026-12",
-        "status": "updated",
-        "existing_valid": 980,
-        "new_valid": 69,
-        "merged_total": 1488,
-        "added": 0,
-        "updated": 1,
-        "preserved": 0,
-        "preserved_dropped": 0,
-        "preserved_blanked": 0
+        "preserved_blanked": 357
       }
     ],
     "tohoku": [
@@ -86,83 +74,18 @@
         "detail": "HTTPSConnectionPool(host='setsuden.nw.tohoku-epco.co.jp', port=443): Max retries exceeded with url: "
       }
     ],
-    "tepco": [
-      {
-        "month": "2026-12",
-        "status": "updated",
-        "existing_valid": 980,
-        "new_valid": 981,
-        "merged_total": 981,
-        "added": 1,
-        "updated": 0,
-        "preserved": 0,
-        "preserved_dropped": 0,
-        "preserved_blanked": 0
-      }
-    ],
-    "chubu": [
-      {
-        "month": "2026-12",
-        "status": "updated",
-        "existing_valid": 979,
-        "new_valid": 980,
-        "merged_total": 980,
-        "added": 1,
-        "updated": 1,
-        "preserved": 0,
-        "preserved_dropped": 0,
-        "preserved_blanked": 0
-      }
-    ],
-    "hokuriku": [
-      {
-        "month": "2026-12",
-        "status": "updated",
-        "existing_valid": 979,
-        "new_valid": 980,
-        "merged_total": 1488,
-        "added": 0,
-        "updated": 1,
-        "preserved": 0,
-        "preserved_dropped": 0,
-        "preserved_blanked": 0
-      }
-    ],
-    "kepco": [
-      {
-        "month": "2026-12",
-        "status": "updated",
-        "existing_valid": 979,
-        "new_valid": 980,
-        "merged_total": 980,
-        "added": 1,
-        "updated": 0,
-        "preserved": 0,
-        "preserved_dropped": 0,
-        "preserved_blanked": 0
-      }
-    ],
-    "chugoku": [
-      {
-        "month": "2026-12",
-        "status": "updated",
-        "existing_valid": 980,
-        "new_valid": 981,
-        "merged_total": 981,
-        "added": 1,
-        "updated": 48,
-        "preserved": 0,
-        "preserved_dropped": 0,
-        "preserved_blanked": 0
-      }
-    ],
+    "tepco": [],
+    "chubu": [],
+    "hokuriku": [],
+    "kepco": [],
+    "chugoku": [],
     "shikoku": [
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 979,
-        "new_valid": 980,
-        "merged_total": 980,
+        "existing_valid": 980,
+        "new_valid": 981,
+        "merged_total": 981,
         "added": 1,
         "updated": 0,
         "preserved": 0,
@@ -174,9 +97,9 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 979,
-        "new_valid": 980,
-        "merged_total": 980,
+        "existing_valid": 980,
+        "new_valid": 981,
+        "merged_total": 981,
         "added": 1,
         "updated": 0,
         "preserved": 0,
@@ -237,14 +160,14 @@
     "shikoku": {
       "name": "四国電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 09:30",
-      "rows": 187987
+      "last_date": "2026-12-21 10:00",
+      "rows": 187988
     },
     "kyushu": {
       "name": "九州電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 09:30",
-      "rows": 187987
+      "last_date": "2026-12-21 10:00",
+      "rows": 187988
     },
     "okinawa": {
       "name": "沖縄電力",
