@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-21 10:47:16 JST",
-  "elapsed_sec": 151.0,
+  "updated_at_jst": "2026-12-21 10:57:24 JST",
+  "elapsed_sec": 175.6,
   "power_stats": {
     "new": 0,
     "update": 2,
@@ -76,37 +76,37 @@
     ],
     "tepco": [],
     "chubu": [],
-    "hokuriku": [],
-    "kepco": [],
+    "hokuriku": [
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 980,
+        "new_valid": 981,
+        "merged_total": 1488,
+        "added": 0,
+        "updated": 1,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
+    "kepco": [
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 980,
+        "new_valid": 981,
+        "merged_total": 981,
+        "added": 1,
+        "updated": 0,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
     "chugoku": [],
-    "shikoku": [
-      {
-        "month": "2026-12",
-        "status": "updated",
-        "existing_valid": 980,
-        "new_valid": 981,
-        "merged_total": 981,
-        "added": 1,
-        "updated": 0,
-        "preserved": 0,
-        "preserved_dropped": 0,
-        "preserved_blanked": 0
-      }
-    ],
-    "kyushu": [
-      {
-        "month": "2026-12",
-        "status": "updated",
-        "existing_valid": 980,
-        "new_valid": 981,
-        "merged_total": 981,
-        "added": 1,
-        "updated": 0,
-        "preserved": 0,
-        "preserved_dropped": 0,
-        "preserved_blanked": 0
-      }
-    ],
+    "shikoku": [],
+    "kyushu": [],
     "okinawa": [
       {
         "month": "",
@@ -142,14 +142,14 @@
     "hokuriku": {
       "name": "北陸電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 09:30",
-      "rows": 187987
+      "last_date": "2026-12-21 10:00",
+      "rows": 187988
     },
     "kepco": {
       "name": "関西電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 09:30",
-      "rows": 187987
+      "last_date": "2026-12-21 10:00",
+      "rows": 187988
     },
     "chugoku": {
       "name": "中国電力",
