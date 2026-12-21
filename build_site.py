@@ -906,9 +906,10 @@ INDEX_HTML = r"""<!DOCTYPE html>
         <div class="ctrl-group" style="min-width:300px">
           <label for="js-view">統計ビュー</label>
           <select id="js-view">
-            <option value="ep002_gen" selected>⚡ 電力調査統計 2-(1)：電気事業者 発電実績（月次・年度計 / 2014〜2026）</option>
-            <option value="ep002_cap">🏭 電力調査統計 1-(1)：電気事業者 設備容量・蓄電池（月次・年度末 / GW）</option>
-            <option value="ep002_jika">🏠 電力調査統計 5：自家用発電所 設備容量・発電量・自家消費（2014〜2025年度）</option>
+            <option value="ep002_total" selected>🔗 電力調査統計：電気事業者＋自家用 合計（2004〜2025年度・制度段差なし）</option>
+            <option value="ep002_gen">⚡ 電力調査統計 2-(1)：電気事業者 発電実績（月次・年度計 / 2004〜2026）</option>
+            <option value="ep002_cap">🏭 電力調査統計 1-(1)：電気事業者 設備容量・蓄電池（月次 / GW）</option>
+            <option value="ep002_jika">🏠 電力調査統計 5：自家用発電所 設備容量・発電量・自家消費（2004〜2025年度）</option>
             <option value="stte_gen">📊 総合エネルギー統計：年次 発電電力量（事業用＋自家消費込み / 1990〜2024年度）</option>
             <option value="capacity">🌐 全国累積 設備容量（住宅・自家消費含む / 2000〜2025年・Ember）</option>
             <option value="monthly_gen">🗓️ 全国 月次・年次 発電実績（石炭・ガス・原子力・再エネ / Ember）</option>
@@ -1551,6 +1552,29 @@ async function renderStack() {
       line: { width: 0.6, color: colors[c] || '#888' },
       fillcolor: colors[c] || '#888',
       hovertemplate: '%{y:,.0f} MW',
+    });
+  }
+
+  // ホバー時に積み上げ発電合計（MW）も表示する透明トレース
+  const stPosGenCols = GEN_POSITIVE_COLS.filter(c => data.c[c]);
+  if (stPosGenCols.length) {
+    const stGenSum = data.x.map((_, i) => {
+      let s = 0, any = false;
+      for (const c of stPosGenCols) {
+        const v = data.c[c][i];
+        if (v !== null && v !== undefined && Number.isFinite(v)) { s += Math.max(0, v); any = true; }
+      }
+      return any ? Math.round(s) : null;
+    });
+    traces.push({
+      x: data.x,
+      y: stGenSum,
+      name: '総発電計（エリア内）',
+      type: 'scatter',
+      mode: 'lines',
+      showlegend: false,
+      line: { color: 'rgba(255,255,255,0)', width: 0 },
+      hovertemplate: '<b>%{y:,.0f} MW</b>',
     });
   }
 
@@ -2292,6 +2316,29 @@ async function renderOverseas() {
     });
   }
 
+  // ホバー時に積み上げ発電合計（MW）も表示する透明トレース
+  const ovPosGenCols = GEN_POSITIVE_COLS.filter(c => data.c[c]);
+  if (ovPosGenCols.length) {
+    const ovGenSum = data.x.map((_, i) => {
+      let s = 0, any = false;
+      for (const c of ovPosGenCols) {
+        const v = data.c[c][i];
+        if (v !== null && v !== undefined && Number.isFinite(v)) { s += Math.max(0, v); any = true; }
+      }
+      return any ? Math.round(s) : null;
+    });
+    traces.push({
+      x: data.x,
+      y: ovGenSum,
+      name: '総発電計',
+      type: 'scatter',
+      mode: 'lines',
+      showlegend: false,
+      line: { color: 'rgba(255,255,255,0)', width: 0 },
+      hovertemplate: '<b>%{y:,.0f} MW</b>',
+    });
+  }
+
   if (data.c['需要']) {
     traces.push({
       x: data.x,
@@ -2570,6 +2617,15 @@ async function renderJpStats() {
 
   const fmt1 = v => (v === null || v === undefined || !Number.isFinite(v)) ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
   const fmt2 = v => (v === null || v === undefined || !Number.isFinite(v)) ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  const totalLine = (x, y, unit, name = '合計', dec = 1) => ({
+    x,
+    y,
+    name,
+    type: 'scatter',
+    mode: 'lines',
+    line: { color: '#ffffff', width: 1.8 },
+    hovertemplate: `<b>%{y:,.${dec}f} ${unit}</b>`,
+  });
   const lastVal = (ds, col) => {
     if (!ds || !ds.c[col]) return null;
     for (let i = ds.x.length - 1; i >= 0; i--) {
@@ -2577,6 +2633,162 @@ async function renderJpStats() {
     }
     return null;
   };
+
+  // ── 0. 電力調査統計：電気事業者＋自家用 合計（2004〜2025年度・制度変更段差を解消）──
+  if (view === 'ep002_total') {
+    const capDs = all.ep002_cap;
+    const genDs = all.ep002_gen;
+    const jikDs = all.ep002_jika;
+    if (!capDs || !genDs || !jikDs) {
+      $('js-info').textContent = '電気事業者（1-1/2-1）および自家用（5-1/5-2/jikahatsu）データが必要です。';
+      return;
+    }
+    // 年度別に 3月末設備容量(GW) と 年度計発電電力量(TWh) を突合合算
+    const capByYm = new Map();
+    for (let i = 0; i < capDs.x.length; i++) capByYm.set(capDs.x[i], i);
+    const jikByFy = new Map();
+    for (let i = 0; i < jikDs.x.length; i++) jikByFy.set(Number(jikDs.x[i]), i);
+    const genByFy = new Map();
+    for (let i = 0; i < genDs.x.length; i++) {
+      const [yy, mm] = genDs.x[i].split('-').map(Number);
+      const fy = mm >= 4 ? yy : yy - 1;
+      if (!genByFy.has(fy)) genByFy.set(fy, { cnt: 0, tot: 0, th: 0, nuc: 0, hyd: 0, sol: 0, wnd: 0, geo: 0, oth: 0 });
+      const b = genByFy.get(fy);
+      b.cnt++;
+      b.tot += genDs.c['合計_GWh']?.[i] || 0;
+      b.th += genDs.c['火力_計_GWh']?.[i] || 0;
+      b.nuc += genDs.c['原子力_GWh']?.[i] || 0;
+      b.hyd += genDs.c['水力_計_GWh']?.[i] || 0;
+      b.sol += genDs.c['太陽光_GWh']?.[i] || 0;
+      b.wnd += genDs.c['風力_GWh']?.[i] || 0;
+      b.geo += genDs.c['地熱_GWh']?.[i] || 0;
+      b.oth += (genDs.c['その他_GWh']?.[i] || 0) + (genDs.c['蓄電池_GWh']?.[i] || 0);
+    }
+
+    const minY = span === 'all' ? 0 : Number(span);
+    const fys = Array.from(jikByFy.keys()).filter(y => y >= minY).sort((a, b) => a - b);
+    if (!fys.length) { $('js-info').textContent = '指定期間のデータがありません。'; return; }
+
+    const rowsObj = fys.map(fy => {
+      const ci = capByYm.get(`${fy + 1}-03`);
+      const ji = jikByFy.get(fy);
+      const gb = genByFy.get(fy);
+      const cv = col => (ci !== undefined ? (capDs.c[col]?.[ci] || 0) : 0);
+      const jv = col => (ji !== undefined ? (jikDs.c[col]?.[ji] ?? null) : null);
+      const jv0 = col => jv(col) || 0;
+
+      const capUtil = cv('合計_GW'), capJika = jv0('cap_合計_GW');
+      const capTh = cv('火力_計_GW') + jv0('cap_火力_GW');
+      const capNuc = cv('原子力_GW');
+      const capHyd = cv('水力_計_GW') + jv0('cap_水力_GW');
+      const capSolU = cv('太陽光_GW'), capSolJ = jv0('cap_太陽光_GW');
+      const capWndU = cv('風力_GW'), capWndJ = jv0('cap_風力_GW');
+      const capGeo = cv('地熱_GW') + jv0('cap_地熱_GW');
+      const capBat = cv('蓄電池_GW') + jv0('cap_蓄電池_GW');
+      const capTot = capUtil + capJika;
+
+      const hasJikaGen = jv('gen_合計_GWh') !== null;
+      const genUtil = gb ? gb.tot : 0;
+      const genJika = hasJikaGen ? jv('gen_合計_GWh') : null;
+      const genTot = hasJikaGen ? (genUtil + genJika) : null;
+      const genTh = hasJikaGen ? ((gb ? gb.th : 0) + jv0('gen_火力_GWh')) : null;
+      const genNuc = hasJikaGen ? (gb ? gb.nuc : 0) : null;
+      const genHyd = hasJikaGen ? ((gb ? gb.hyd : 0) + jv0('gen_水力_GWh')) : null;
+      const genSol = hasJikaGen ? ((gb ? gb.sol : 0) + jv0('gen_太陽光_GWh')) : null;
+      const genWnd = hasJikaGen ? ((gb ? gb.wnd : 0) + jv0('gen_風力_GWh')) : null;
+      const genGeo = hasJikaGen ? ((gb ? gb.geo : 0) + jv0('gen_地熱_GWh')) : null;
+
+      return {
+        fy, capTot, capUtil, capJika, capTh, capNuc, capHyd,
+        capSol: capSolU + capSolJ, capSolU, capSolJ,
+        capWnd: capWndU + capWndJ, capWndU, capWndJ,
+        capGeo, capBat,
+        genTot, genUtil, genJika, genTh, genNuc, genHyd, genSol, genWnd, genGeo,
+      };
+    });
+
+    // CSV出力用にまとめる
+    const csvDs = { index_col: 'FY', x: rowsObj.map(r => String(r.fy)), c: {
+      '合計設備容量_GW': rowsObj.map(r => Math.round(r.capTot * 100) / 100),
+      '電気事業者容量_GW': rowsObj.map(r => Math.round(r.capUtil * 100) / 100),
+      '自家用容量_GW': rowsObj.map(r => Math.round(r.capJika * 100) / 100),
+      '火力容量_GW': rowsObj.map(r => Math.round(r.capTh * 100) / 100),
+      '原子力容量_GW': rowsObj.map(r => Math.round(r.capNuc * 100) / 100),
+      '水力容量_GW': rowsObj.map(r => Math.round(r.capHyd * 100) / 100),
+      '太陽光容量_GW': rowsObj.map(r => Math.round(r.capSol * 100) / 100),
+      '風力容量_GW': rowsObj.map(r => Math.round(r.capWnd * 100) / 100),
+      '地熱容量_GW': rowsObj.map(r => Math.round(r.capGeo * 100) / 100),
+      '蓄電池容量_GW': rowsObj.map(r => Math.round(r.capBat * 1000) / 1000),
+      '合計発電量_GWh': rowsObj.map(r => r.genTot !== null ? Math.round(r.genTot * 10) / 10 : null),
+      '電気事業者発電量_GWh': rowsObj.map(r => Math.round(r.genUtil * 10) / 10),
+      '自家用発電量_GWh': rowsObj.map(r => r.genJika !== null ? Math.round(r.genJika * 10) / 10 : null),
+    }};
+    STATE.lastJpCsv = { name: `ep002_combined_${span}.csv`, ds: csvDs };
+
+    const L = rowsObj[rowsObj.length - 1];
+    $('js-info').innerHTML = `📌 <strong>電力調査統計 電気事業者（1-1/2-1）＋ 自家用発電所（5-1/5-2/jikahatsu）合算（${fys[0]}〜${L.fy}年度）</strong> — 2010年（卸みなし期限）や2016年（電力自由化）の事業者区分移管による<strong>段差を解消</strong>し、1,000kW以上の全発電所を一貫した基準で連続表示しています。`;
+
+    $('js-kpis').innerHTML = `
+      <div class="kpi"><div class="k-label">合算 設備容量計（${L.fy}年度末）</div><div class="k-val">${L.capTot.toFixed(1)} GW</div><div class="k-sub">電気事業者 ${L.capUtil.toFixed(1)} ＋ 自家用 ${L.capJika.toFixed(1)} GW</div></div>
+      <div class="kpi"><div class="k-label">合算 発電電力量計（${L.fy}年度）</div><div class="k-val">${L.genTot !== null ? (L.genTot/1000).toFixed(1) + ' TWh' : '—'}</div><div class="k-sub">電気事業者 ${(L.genUtil/1000).toFixed(1)} ＋ 自家用 ${L.genJika !== null ? (L.genJika/1000).toFixed(1) : '—'} TWh</div></div>
+      <div class="kpi"><div class="k-label">☀ 太陽光（1,000kW以上合算）</div><div class="k-val" style="color:#ff8c24">${L.capSol.toFixed(2)} GW</div><div class="k-sub">事業者 ${L.capSolU.toFixed(2)} ＋ 自家用 ${L.capSolJ.toFixed(2)} GW ｜ 発電 ${L.genSol !== null ? (L.genSol/1000).toFixed(1)+' TWh' : '—'}</div></div>
+      <div class="kpi"><div class="k-label">🌀 風力（1,000kW以上合算）</div><div class="k-val" style="color:#26d0a8">${L.capWnd.toFixed(2)} GW</div><div class="k-sub">事業者 ${L.capWndU.toFixed(2)} ＋ 自家用 ${L.capWndJ.toFixed(2)} GW ｜ 発電 ${L.genWnd !== null ? (L.genWnd/1000).toFixed(1)+' TWh' : '—'}</div></div>
+      <div class="kpi"><div class="k-label">🔥 火力 合算</div><div class="k-val" style="color:#ff4f4f">${L.capTh.toFixed(1)} GW</div><div class="k-sub">発電 ${L.genTh !== null ? (L.genTh/1000).toFixed(1)+' TWh' : '—'}</div></div>
+      <div class="kpi"><div class="k-label">☢ 原子力 / 💧 水力</div><div class="k-val" style="color:#ffd43b">${L.capNuc.toFixed(1)} / ${L.capHyd.toFixed(1)} GW</div><div class="k-sub">発電 原子力 ${L.genNuc !== null ? (L.genNuc/1000).toFixed(1) : '—'} ｜ 水力 ${L.genHyd !== null ? (L.genHyd/1000).toFixed(1) : '—'} TWh</div></div>
+      <div class="kpi"><div class="k-label">🔋 蓄電池 合算（${L.fy}年度末）</div><div class="k-val" style="color:#00f5ff">${(L.capBat * 1000).toFixed(0)} MW</div><div class="k-sub">${L.capBat.toFixed(3)} GW</div></div>
+    `;
+
+    const xLab = rowsObj.map(r => r.fy + '年度');
+    const r2 = v => v === null ? null : Math.round(v * 100) / 100;
+    const rT = v => v === null ? null : Math.round(v / 100) / 10;
+
+    Plotly.newPlot('js-chart-1', [
+      { x: xLab, y: rowsObj.map(r => r2(r.capSol)), name: '太陽光（事業者+自家用）', type: 'bar', marker: { color: '#ff8c24' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capWnd)), name: '風力（事業者+自家用）', type: 'bar', marker: { color: '#26d0a8' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capHyd)), name: '水力（事業者+自家用）', type: 'bar', marker: { color: '#3399ff' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capGeo)), name: '地熱（事業者+自家用）', type: 'bar', marker: { color: '#f06292' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capBat)), name: '蓄電池（事業者+自家用）', type: 'bar', marker: { color: '#00f5ff' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capNuc)), name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capTh)), name: '火力（事業者+自家用）', type: 'bar', marker: { color: '#ef4444' } },
+      totalLine(xLab, rowsObj.map(r => r2(r.capTot)), 'GW', '合計設備容量', 1),
+    ], baseLayout(`電力調査統計 合算：電源別 設備容量推移（${fys[0]}〜${L.fy}年度末 / 電気事業者＋自家用 / GW）`, 'GW', 'stack'), { responsive: true });
+
+    Plotly.newPlot('js-chart-2', [
+      { x: xLab, y: rowsObj.map(r => rT(r.genSol)), name: '太陽光（事業者+自家用）', type: 'bar', marker: { color: '#ff8c24' } },
+      { x: xLab, y: rowsObj.map(r => rT(r.genWnd)), name: '風力（事業者+自家用）', type: 'bar', marker: { color: '#26d0a8' } },
+      { x: xLab, y: rowsObj.map(r => rT(r.genHyd)), name: '水力（事業者+自家用）', type: 'bar', marker: { color: '#3399ff' } },
+      { x: xLab, y: rowsObj.map(r => rT(r.genGeo)), name: '地熱（事業者+自家用）', type: 'bar', marker: { color: '#f06292' } },
+      { x: xLab, y: rowsObj.map(r => rT(r.genNuc)), name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
+      { x: xLab, y: rowsObj.map(r => rT(r.genTh)), name: '火力（事業者+自家用）', type: 'bar', marker: { color: '#ef4444' } },
+      totalLine(xLab, rowsObj.map(r => rT(r.genTot)), 'TWh', '合計発電電力量', 1),
+    ], baseLayout(`電力調査統計 合算：電源別 発電電力量推移（${fys[0]}〜${L.fy}年度 / 電気事業者＋自家用 / TWh）`, 'TWh / 年度', 'stack'), { responsive: true });
+
+    $('js-chart-3-card').classList.remove('hidden');
+    Plotly.newPlot('js-chart-3', [
+      { x: xLab, y: rowsObj.map(r => r2(r.capSolU)), name: '太陽光（電気事業者）', type: 'bar', marker: { color: '#ff8c24' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capSolJ)), name: '太陽光（自家用1,000kW+）', type: 'bar', marker: { color: '#ffb347' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capWndU)), name: '風力（電気事業者）', type: 'bar', marker: { color: '#26d0a8' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capWndJ)), name: '風力（自家用1,000kW+）', type: 'bar', marker: { color: '#5eead4' } },
+      totalLine(xLab, rowsObj.map(r => r2(r.capSol + r.capWnd)), 'GW', '太陽＋風力 合計', 2),
+    ], baseLayout(`太陽光・風力（1,000kW以上）の電気事業者＋自家用 合算設備容量推移（GW）`, 'GW', 'stack'), { responsive: true });
+
+    const tRows = [];
+    for (let i = rowsObj.length - 1; i >= 0; i--) {
+      const r = rowsObj[i];
+      tRows.push([
+        r.fy + '年度', fmt1(r.capTot), fmt1(r.capUtil), fmt1(r.capJika),
+        fmt1(r.capTh), fmt1(r.capNuc), fmt1(r.capHyd), fmt2(r.capSol), fmt2(r.capWnd),
+        r.genTot !== null ? fmt1(r.genTot / 1000) : '—', fmt1(r.genUtil / 1000), r.genJika !== null ? fmt1(r.genJika / 1000) : '—',
+      ]);
+    }
+    renderJpTable(
+      `電力調査統計 電気事業者＋自家用 合算一覧（設備容量 GW / 発電量 TWh）`,
+      ['年度','容量計(GW)','事業者容量','自家用容量','火力容量','原子力','水力','太陽光','風力','発電計(TWh)','事業者発電','自家用発電'],
+      tRows,
+      '※設備容量は各年度3月末時点の電気事業者1-(1)と自家用5-(1)/jikahatsuの合算。発電量は4月〜翌3月の電気事業者2-(1)累計と自家用5-(2)/jikahatsuの合算です（2016年度のみ5-2-H28未収録のため合算発電量は空欄）。'
+    );
+    return;
+  }
 
   // ── 0A. 電力調査統計 2-(1)：電気事業者 発電実績（月次・年度計 2014〜2026）──
   if (view === 'ep002_gen') {
@@ -2634,6 +2846,7 @@ async function renderJpStats() {
       { x: ds.x, y: ds.c['火力_LNG_GWh'], name: '火力（LNG）', type: 'bar', marker: { color: '#ef4444' } },
       { x: ds.x, y: ds.c['火力_石油_GWh'], name: '火力（石油）', type: 'bar', marker: { color: '#991b1b' } },
       { x: ds.x, y: thOther, name: '火力（他ガス・バイオ等）', type: 'bar', marker: { color: '#fb7185' } },
+      totalLine(ds.x, ds.c['合計_GWh'], 'GWh', '合計', 1),
     ], baseLayout(`電力調査統計 2-(1)：月次 電源別 発電実績（${ds.x[0]} 〜 ${ds.x[n - 1]} / GWh）`, 'GWh / 月', 'stack'), { responsive: true });
 
     // 年度計（4月〜翌3月）自動集計（12か月揃った年度＋進行中年度）
@@ -2641,9 +2854,10 @@ async function renderJpStats() {
     for (let i = 0; i < n; i++) {
       const [yy, mm] = ds.x[i].split('-').map(Number);
       const fy = mm >= 4 ? yy : yy - 1;
-      if (!fyMap.has(fy)) fyMap.set(fy, { cnt: 0, sol: 0, wnd: 0, hyd: 0, geo: 0, nuc: 0, coal: 0, lng: 0, oil: 0, thOth: 0, thAll: 0, hasSplit: false });
+      if (!fyMap.has(fy)) fyMap.set(fy, { cnt: 0, tot: 0, sol: 0, wnd: 0, hyd: 0, geo: 0, nuc: 0, coal: 0, lng: 0, oil: 0, thOth: 0, thAll: 0, hasSplit: false });
       const b = fyMap.get(fy);
       b.cnt++;
+      b.tot += ds.c['合計_GWh']?.[i] || 0;
       b.sol += ds.c['太陽光_GWh']?.[i] || 0;
       b.wnd += ds.c['風力_GWh']?.[i] || 0;
       b.hyd += ds.c['水力_計_GWh']?.[i] || 0;
@@ -2672,6 +2886,7 @@ async function renderJpStats() {
       { x: fyLabs, y: fys.map(y => fyMap.get(y).hasSplit ? rT(fyMap.get(y).lng) : null), name: '火力（LNG）', type: 'bar', marker: { color: '#ef4444' } },
       { x: fyLabs, y: fys.map(y => fyMap.get(y).hasSplit ? rT(fyMap.get(y).oil) : null), name: '火力（石油）', type: 'bar', marker: { color: '#991b1b' } },
       { x: fyLabs, y: fys.map(y => fyMap.get(y).hasSplit ? rT(fyMap.get(y).thOth) : null), name: '火力（他ガス・バイオ等）', type: 'bar', marker: { color: '#fb7185' } },
+      totalLine(fyLabs, fys.map(y => rT(fyMap.get(y).tot)), 'TWh', '合計', 1),
     ], baseLayout(`電力調査統計 2-(1)：年度計 電源別 発電実績（${fys[0]}〜${fys[fys.length-1]}年度 / TWh）`, 'TWh / 年度', 'stack'), { responsive: true });
 
     const tRows = [];
@@ -2746,6 +2961,7 @@ async function renderJpStats() {
       { x: ds.x, y: ds.c['火力_LNG_GW'], name: '火力（LNG）', type: 'bar', marker: { color: '#ef4444' } },
       { x: ds.x, y: ds.c['火力_石油_GW'], name: '火力（石油）', type: 'bar', marker: { color: '#991b1b' } },
       { x: ds.x, y: thOther, name: '火力（他ガス・バイオ等）', type: 'bar', marker: { color: '#fb7185' } },
+      totalLine(ds.x, ds.c['合計_GW'], 'GW', '合計', 1),
     ], baseLayout(`電力調査統計 1-(1)：電気事業者 電源別 設備容量推移（${ds.x[0]} 〜 ${lx} / GW）`, 'GW', 'stack'), { responsive: true });
 
     // 新エネ・蓄電池・バイオマス再掲の拡大推移
@@ -2884,6 +3100,7 @@ async function renderJpStats() {
       { x: xLab, y: toTWh('発電_電力回収_GWh'), name: '電力回収', type: 'bar', marker: { color: '#94a3b8' } },
       { x: xLab, y: toTWh('発電_原子力_GWh'), name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
       { x: xLab, y: toTWh('発電_火力バイオ他_GWh'), name: '火力・バイオマス等', type: 'bar', marker: { color: '#ff4f4f' } },
+      totalLine(xLab, toTWh('発電_総計_GWh'), 'TWh', '総発電計', 1),
     ], baseLayout(`総合エネルギー統計：日本全体の電源別 発電電力量推移（${ds.x[0]}〜${lx}年度 / 自家発込み）`, 'TWh', 'stack'), { responsive: true });
 
     Plotly.newPlot('js-chart-2', [
@@ -2965,6 +3182,7 @@ async function renderJpStats() {
       { x: ds.x, y: ds.c['cap_石炭_GW'], name: '石炭火力', type: 'bar', marker: { color: '#78716c' } },
       { x: ds.x, y: ds.c['cap_ガス_GW'], name: 'ガス火力', type: 'bar', marker: { color: '#ef4444' } },
       { x: ds.x, y: ds.c['cap_その他火力_GW'], name: '石油・その他火力', type: 'bar', marker: { color: '#991b1b' } },
+      totalLine(ds.x, ds.c['cap_合計_GW'], 'GW', '合計', 1),
     ], baseLayout(`日本の電源別 設備容量推移（${ds.x[0]}〜${lx}年 / GW）`, 'GW', 'stack'), { responsive: true });
 
     // 純増量（ΔGW）
@@ -2981,9 +3199,12 @@ async function renderJpStats() {
       $('js-chart-3-card').classList.remove('hidden');
       const ep = all.ep002_cap;
       const epCols = [['太陽光_GW','太陽光','#ff8c24'],['風力_GW','風力','#26d0a8'],['水力_計_GW','水力','#3399ff'],['地熱_GW','地熱','#f06292'],['蓄電池_GW','蓄電池','#00f5ff'],['原子力_GW','原子力','#ffd43b'],['火力_計_GW','火力計','#ff4f4f']];
-      Plotly.newPlot('js-chart-3', epCols.filter(([c]) => ep.c[c]).map(([c, nm, col]) => ({
-        x: ep.x, y: ep.c[c], name: nm, type: 'bar', marker: { color: col }
-      })), baseLayout(`電力調査統計 1-(1) 電気事業者 認可最大出力（月次推移 / GW）`, 'GW', 'stack'), { responsive: true });
+      Plotly.newPlot('js-chart-3', [
+        ...epCols.filter(([c]) => ep.c[c]).map(([c, nm, col]) => ({
+          x: ep.x, y: ep.c[c], name: nm, type: 'bar', marker: { color: col }
+        })),
+        totalLine(ep.x, ep.c['合計_GW'], 'GW', '合計', 1),
+      ], baseLayout(`電力調査統計 1-(1) 電気事業者 認可最大出力（月次推移 / GW）`, 'GW', 'stack'), { responsive: true });
     }
 
     const tRows = [];
@@ -3055,6 +3276,7 @@ async function renderJpStats() {
       { x: dm.x, y: dm.c['石炭_GWh'], name: '石炭火力', type: 'bar', marker: { color: '#78716c' } },
       { x: dm.x, y: dm.c['ガス_GWh'], name: 'ガス火力', type: 'bar', marker: { color: '#ef4444' } },
       { x: dm.x, y: dm.c['その他火力_GWh'], name: '石油・その他火力', type: 'bar', marker: { color: '#991b1b' } },
+      totalLine(dm.x, dm.c['総発電_GWh'], 'GWh', '総発電計', 1),
     ], baseLayout(`日本の月次 電源別 発電電力量推移（${dm.x[0]} 〜 ${dm.x[n-1]} / GWh）`, 'GWh / 月', 'stack'), { responsive: true });
 
     if (dy && dy.x.length) {
@@ -3069,6 +3291,7 @@ async function renderJpStats() {
         { x: dy.x, y: toT('gen_石炭_GWh'), name: '石炭火力', type: 'bar', marker: { color: '#78716c' } },
         { x: dy.x, y: toT('gen_ガス_GWh'), name: 'ガス火力', type: 'bar', marker: { color: '#ef4444' } },
         { x: dy.x, y: toT('gen_その他火力_GWh'), name: '石油・他火力', type: 'bar', marker: { color: '#991b1b' } },
+        totalLine(dy.x, toT('gen_総発電_GWh'), 'TWh', '総発電計', 1),
       ], baseLayout(`日本の年次 電源別 発電電力量推移（${dy.x[0]} 〜 ${dy.x[dy.x.length-1]}年 / TWh）`, 'TWh / 年', 'stack'), { responsive: true });
     }
 
@@ -3076,9 +3299,12 @@ async function renderJpStats() {
       $('js-chart-3-card').classList.remove('hidden');
       const ep = all.ep002_gen;
       const epCols = [['太陽光_GWh','太陽光','#ff8c24'],['風力_GWh','風力','#26d0a8'],['水力_計_GWh','水力','#3399ff'],['地熱_GWh','地熱','#f06292'],['原子力_GWh','原子力','#ffd43b'],['火力_計_GWh','火力計','#ff4f4f']];
-      Plotly.newPlot('js-chart-3', epCols.filter(([c]) => ep.c[c]).map(([c, nm, col]) => ({
-        x: ep.x, y: ep.c[c], name: nm, type: 'bar', marker: { color: col }
-      })), baseLayout(`電力調査統計 2-(1) 電気事業者 発電実績（公式月次 / GWh）`, 'GWh / 月', 'stack'), { responsive: true });
+      Plotly.newPlot('js-chart-3', [
+        ...epCols.filter(([c]) => ep.c[c]).map(([c, nm, col]) => ({
+          x: ep.x, y: ep.c[c], name: nm, type: 'bar', marker: { color: col }
+        })),
+        totalLine(ep.x, ep.c['合計_GWh'], 'GWh', '合計', 1),
+      ], baseLayout(`電力調査統計 2-(1) 電気事業者 発電実績（公式月次 / GWh）`, 'GWh / 月', 'stack'), { responsive: true });
     }
 
     const tRows = [];
@@ -3134,6 +3360,7 @@ async function renderJpStats() {
       { x: xLab, y: ds.c['一次_天然ガス_PJ'], name: '天然ガス', type: 'bar', marker: { color: '#ef4444' } },
       { x: xLab, y: ds.c['一次_石炭_PJ'], name: '石炭', type: 'bar', marker: { color: '#78716c' } },
       { x: xLab, y: ds.c['一次_石油_PJ'], name: '石油', type: 'bar', marker: { color: '#7f1d1d' } },
+      totalLine(xLab, ds.c['一次_合計_PJ'], 'PJ', '一次供給 合計', 1),
     ], baseLayout(`総合エネルギー統計：一次エネルギー国内供給推移（${ds.x[0]}〜${lx}年度 / PJ）`, 'PJ', 'stack'), { responsive: true });
 
     const lay2 = baseLayout(`最終エネルギー消費（部門別 PJ）と電力化率（%）`, 'PJ', 'stack');
@@ -3143,6 +3370,7 @@ async function renderJpStats() {
       { x: xLab, y: ds.c['最終_企業事業所_PJ'], name: '企業・事業所他', type: 'bar', marker: { color: '#3b82f6' } },
       { x: xLab, y: ds.c['最終_運輸_PJ'], name: '運輸', type: 'bar', marker: { color: '#f59e0b' } },
       { x: xLab, y: ds.c['最終_家庭_PJ'], name: '家庭', type: 'bar', marker: { color: '#10b981' } },
+      totalLine(xLab, ds.c['最終_合計_PJ'], 'PJ', '最終消費 合計', 1),
       { x: xLab, y: ds.c['最終_電力化率_pct'], name: '電力化率 (%)', type: 'scatter', mode: 'lines+markers', yaxis: 'y2', line: { color: '#00f5ff', width: 2.5 } },
     ], lay2, { responsive: true });
 
@@ -3210,6 +3438,7 @@ async function renderJpStats() {
       { x: xLab, y: toT('火力_石油_GWh'), name: '火力（石油）', type: 'bar', marker: { color: '#991b1b' } },
       { x: xLab, y: toT('火力_その他ガス_GWh'), name: '火力（その他ガス）', type: 'bar', marker: { color: '#fb7185' } },
       { x: xLab, y: toT('火力_その他_GWh'), name: '火力（その他・専焼バイオ等）', type: 'bar', marker: { color: '#7cb342' } },
+      totalLine(xLab, toT('発電端_計_GWh'), 'TWh', '発電端 合計', 1),
     ], baseLayout(`補足調査：電気事業者 電源別 発電端電力量（${ds.x[0]}〜${lx}年度 / TWh）`, 'TWh', 'stack'), { responsive: true });
 
     const ownPct = ds.x.map((_, i) => {
