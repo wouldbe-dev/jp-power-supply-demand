@@ -1,7 +1,7 @@
 """
 月次・エリア別・電源種別の供給電力量をCSVに書き出す
 
-使い方（power_dashboard.py と同じフォルダで）:
+使い方（power_core.py と同じフォルダで）:
     python monthly_summary.py                  # 全エリア・全期間
     python monthly_summary.py --from 2024-04   # 開始月を指定
     python monthly_summary.py --areas kyushu shikoku
@@ -20,25 +20,23 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-# power_dashboard.py は SAVE_DIR を相対パス('power_data')で持つので、
-# このスクリプトの置き場所に移動してから読み込む
 os.chdir(Path(__file__).resolve().parent)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pandas as pd
-import power_dashboard as pdb
+import power_core as core
 
 UNIT_DIV = {'MWh': 1.0, 'GWh': 1000.0}
 
 
 def monthly_for_area(key, from_ym=None):
     """1エリア分の月次電力量(MWh)を返す。列=電源種別、index=月初日。"""
-    df = pdb.get_data(key)
+    df = core.get_data(key)
     if df is None or df.empty:
         return None
 
     # 30分値に揃っていなければスキップ（get_dataは30分に統一済みの想定）
-    interval = pdb.interval_min(df)
+    interval = core.interval_min(df)
     hours_per_step = interval / 60.0
 
     if from_ym:
@@ -62,7 +60,7 @@ def monthly_for_area(key, from_ym=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--areas', nargs='*', default=list(pdb.AREA_NAMES.keys()),
+    ap.add_argument('--areas', nargs='*', default=list(core.AREA_NAMES.keys()),
                     help='対象エリアキー（例: tepco kyushu）')
     ap.add_argument('--from', dest='from_ym', default=None, help='開始月 例: 2024-04')
     ap.add_argument('--unit', choices=list(UNIT_DIV), default='MWh')
@@ -71,16 +69,16 @@ def main():
 
     frames = []
     for key in args.areas:
-        if key not in pdb.AREA_NAMES:
+        if key not in core.AREA_NAMES:
             print(f'⚠ 不明なエリア: {key}')
             continue
-        print(f'集計中: {pdb.AREA_NAMES[key]} ...', end=' ', flush=True)
+        print(f'集計中: {core.AREA_NAMES[key]} ...', end=' ', flush=True)
         m = monthly_for_area(key, args.from_ym)
         if m is None:
             print('データなし')
             continue
         m.insert(0, '年月', m.index.strftime('%Y-%m'))
-        m.insert(0, 'エリア', pdb.AREA_NAMES[key])
+        m.insert(0, 'エリア', core.AREA_NAMES[key])
         frames.append(m.reset_index(drop=True))
         print(f'{len(m)}か月')
 
@@ -92,7 +90,7 @@ def main():
 
     # 列順: エリア・年月 → 需要 → 電源（ダッシュボードの並び）→ その他の列 → 充足率
     head = ['エリア', '年月']
-    order = [c for c in pdb.COLS_ORDER if c in out.columns]
+    order = [c for c in core.COLS_ORDER if c in out.columns]
     rest = [c for c in out.columns if c not in head + order + ['データ充足率(%)']]
     out = out[head + order + rest + ['データ充足率(%)']]
 
@@ -102,7 +100,7 @@ def main():
     out = out.rename(columns={c: f'{c}[{args.unit}]' for c in value_cols})
 
     fname = args.out or f'monthly_summary_{datetime.now():%Y%m%d}.csv'
-    path = pdb.SAVE_DIR / fname
+    path = core.SAVE_DIR / fname
     path.parent.mkdir(exist_ok=True)
     out.to_csv(path, index=False, encoding='utf-8-sig')
     print(f'\n✅ 出力: {path}  ({len(out)}行 × {len(out.columns)}列)')

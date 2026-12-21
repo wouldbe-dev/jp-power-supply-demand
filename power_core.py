@@ -4,7 +4,7 @@
 各社電力需給CSVおよびJEPXスポット価格CSVの取得・データ消失保護マージ・
 パース・正規化・キャッシュ管理を提供する。
 
-power_dashboard.py（ローカルDashアプリ）、update_data.py（日次自動取得）、
+power_dashboard.py（ローカルDashアプリ）、monthly_summary.py（月次集計CSV）、update_data.py（日次自動取得）、
 build_site.py（GitHub Pages静的ダッシュボード生成）の共通基盤。
 """
 
@@ -271,7 +271,7 @@ def area_url(key, y, m):
         else:
             return (f'https://www.kyuden.co.jp/td_area_jukyu/csv_area_jyukyu_jisseki/area_jyukyu_jisseki_{_ky(fy(y,m))}_{fq(m)}Q.csv', 'csv', 'utf-8', f'FY{fy(y,m)}_Q{fq(m)}')
     elif key == 'okinawa':
-        if (y, m) >= (2024, 4):
+        if (y, m) >= (2024, 2):
             return (f'https://www.okiden.co.jp/business-support/service/supply-and-demand/csv/eria_jukyu_{y}{m:02d}_10.csv', 'csv', 'utf-8', f'{y}{m:02d}')
         else:
             return (f'https://www.okiden.co.jp/business-support/service/supply-and-demand/jukyu/csv/{fy(y,m)}.csv', 'csv', 'utf-8', f'FY{fy(y,m)}')
@@ -491,17 +491,30 @@ def _extract_power_csv_parts(text: str):
     if header_idx is None:
         return [], [], {}, {}
 
-    header_lines = raw_lines[:header_idx + 1]
+    # 東京電力の旧形式のように DATE,TIME 行の下にも見出しが続く場合があるため、最初のデータ行の手前までを見出しとする
+    data_idx = next(
+        (i for i in range(header_idx + 1, len(raw_lines))
+         if _canonical_date_key(raw_lines[i].split(',')[0])),
+        header_idx + 1,
+    )
+    header_lines = raw_lines[:data_idx]
     rows_map: dict[tuple[str, str], str] = {}
     valid_map: dict[tuple[str, str], bool] = {}
+    last_date = ''
 
-    for line in raw_lines[header_idx + 1:]:
+    for line in raw_lines[data_idx:]:
         try:
             fields = next(csv.reader([line]))
         except Exception:
             continue
         if len(fields) < 3:
             continue
+        # 北海道電力の旧形式は月日が各日の先頭行にしか無いため、直前の月日で補う
+        if fields[0].strip():
+            last_date = fields[0].strip()
+        elif last_date and line.startswith(','):
+            fields[0] = last_date
+            line = last_date + line
         dk = _canonical_date_key(fields[0])
         tk = _canonical_time_key(fields[1])
         if not dk or not tk:
@@ -793,6 +806,30 @@ def _convert_hepco_daily_to_22col(text: str) -> dict[str, list[str]]:
     return by_ym
 
 
+def _drop_confirmed_hepco_rows(existing_text: str | None, rows: list[str]) -> list[str]:
+    """日次速報の行から、既に週次確定値が入っている日時を除く。
+
+    速報には火力出力制御量の列が無く空欄で保存されるため、この列に値があれば確定値とみなす。
+    """
+    if not existing_text:
+        return rows
+    _, cols, e_rows, _ = _extract_power_csv_parts(existing_text)
+    if '火力出力制御量' not in cols:
+        return rows
+    ci = cols.index('火力出力制御量')
+    confirmed = set()
+    for k, line in e_rows.items():
+        cells = line.split(',')
+        if len(cells) > ci and cells[ci].strip():
+            confirmed.add(k)
+    out = []
+    for line in rows:
+        cells = line.split(',')
+        if (_canonical_date_key(cells[0]), _canonical_time_key(cells[1])) not in confirmed:
+            out.append(line)
+    return out
+
+
 def _count_unique_dates_in_csv(path: Path) -> int:
     """月次CSV内のユニーク日数を軽量に数える（不完全月の検出用）。"""
     try:
@@ -865,6 +902,12 @@ def run_download(
     sessions: dict[str, requests.Session] = {}
     job = 0
 
+    def _record_error(y: int, m: int, key: str, event: dict, is_retry: bool):
+        stats['error'] += 1
+        area_events[key].append({'month': f'{y}-{m:02d}', **event})
+        if retry_failed_pass and not is_retry and (y, m, key) not in retry_queue:
+            retry_queue.append((y, m, key))
+
     def _get_session(key: str) -> tuple[requests.Session, dict]:
         if key not in sessions:
             s = requests.Session()
@@ -906,12 +949,10 @@ def run_download(
                 # 過去確定月は年度ZIP側へ統合されるため404は正常
                 return
             log(f'{label}(月次) ❌ HTTP {code}')
-            stats['error'] += 1
-            area_events['chubu'].append({'month': f'{y}-{m:02d}', 'status': f'http_{code}'})
+            _record_error(y, m, 'chubu', {'status': f'http_{code}'}, is_retry)
         except Exception as e:
             log(f'{label}(月次) ❌ {str(e)[:100]}')
-            stats['error'] += 1
-            area_events['chubu'].append({'month': f'{y}-{m:02d}', 'status': 'error', 'detail': str(e)[:100]})
+            _record_error(y, m, 'chubu', {'status': 'error', 'detail': str(e)[:100]}, is_retry)
 
     def _process_one(y: int, m: int, key: str, label: str, is_recent: bool, is_retry: bool = False):
         try:
@@ -1024,16 +1065,10 @@ def run_download(
                 area_events[key].append({'month': f'{y}-{m:02d}', 'status': 'nodata_404', 'preserved_local': already})
             else:
                 log(f'{label} ❌ HTTP {code}')
-                stats['error'] += 1
-                area_events[key].append({'month': f'{y}-{m:02d}', 'status': f'http_{code}'})
-                if retry_failed_pass and not is_retry:
-                    retry_queue.append((y, m, key))
+                _record_error(y, m, key, {'status': f'http_{code}'}, is_retry)
         except Exception as e:
             log(f'{label} ❌ {str(e)[:100]}')
-            stats['error'] += 1
-            area_events[key].append({'month': f'{y}-{m:02d}', 'status': 'error', 'detail': str(e)[:100]})
-            if retry_failed_pass and not is_retry:
-                retry_queue.append((y, m, key))
+            _record_error(y, m, key, {'status': 'error', 'detail': str(e)[:100]}, is_retry)
 
         time.sleep(0.8)
 
@@ -1076,6 +1111,14 @@ def run_download(
         log(f'\n⏳ 一時エラー {len(retry_queue)} 件を 15 秒後に再試行します...')
         time.sleep(15)
         for y, m, key in retry_queue:
+            # 1パス目のエラーを取り消し、再試行の結果だけを残す
+            keep = [
+                ev for ev in area_events[key]
+                if not (ev.get('month') == f'{y}-{m:02d}'
+                        and (ev['status'] == 'error' or ev['status'].startswith('http_')))
+            ]
+            stats['error'] -= len(area_events[key]) - len(keep)
+            area_events[key] = keep
             label = f'[RETRY] {y}/{m:02d} {AREA_NAMES.get(key, key)}'
             _process_one(y, m, key, label, is_recent=True, is_retry=True)
 
@@ -1116,8 +1159,10 @@ def run_download(
             outpath = d_dir / f'hepco_{y_s}{m_s}.csv'
             already = outpath.exists() and outpath.stat().st_size > 100
             existing_text = outpath.read_text(encoding='utf-8-sig', errors='replace') if already else None
-            # 既存に有効値が入っている日付は週次確定値を優先し、未収録または空欄の日時だけ日次速報で埋める
-            # （当日・前日の速報値は更新を反映）
+            # 週次確定値が入っている日時は確定値を優先し、未収録・空欄・速報値の日時だけ日次速報で更新する
+            rows = _drop_confirmed_hepco_rows(existing_text, rows)
+            if not rows:
+                continue
             synth_csv = '\n'.join(_HEPCO_22COL_HEADER + rows) + '\n'
             merged_text, st, detail = merge_power_csv(existing_text, synth_csv, partial_update=True)
             label = f'[HEPCO速報] {y_s}/{m_s} 北海道電力'
@@ -1330,7 +1375,11 @@ def _read_xls(p: Path):
 
 def _is_new(stem: str) -> bool:
     key = stem.split('_')[0]
-    new_ym = {'tepco': (2024, 1), 'kepco': (2024, 3), 'shikoku': (2024, 3)}.get(key, (2024, 4))
+    # area_url() の新形式（月次CSV）への切り替え年月と一致させること
+    new_ym = {
+        'tepco': (2024, 1), 'tohoku': (2024, 2), 'okinawa': (2024, 2),
+        'kepco': (2024, 3), 'shikoku': (2024, 3),
+    }.get(key, (2024, 4))
     m = re.search(r'_(\d{4})(\d{2})$', stem)
     if m:
         return (int(m.group(1)), int(m.group(2))) >= new_ym
@@ -1420,11 +1469,9 @@ def load_file(filepath):
         df = raw.iloc[hidx + 1:].reset_index(drop=True)
         dc = next(c for c in df.columns if '月日' in c or c == 'DATE')
         tc = next(c for c in df.columns if '時刻' in c or c == 'TIME')
-        df[dc] = df[dc].astype(str).replace({'nan': None, 'NaT': None, '': None})
-        is_date = df[dc].str.match(r'\d{4}/', na=False)
-        df[dc] = df[dc].where(is_date)
-        df[dc] = df[dc].infer_objects(copy=False).ffill()
-        df = df[df[dc].astype(str).str.match(r'\d{4}/', na=False)].copy()
+        # 月日は各日の先頭行のみ。Excelの日付セルは「2018-07-01 00:00:00」と読まれるため日付部分だけ取り出す
+        df[dc] = df[dc].astype(str).str.extract(r'^\s*(\d{4}[/\-]\d{1,2}[/\-]\d{1,2})', expand=False).ffill()
+        df = df[df[dc].notna()].copy()
         df['_dt'] = _parse_dt_series(df[dc], df[tc])
         return _normalize(_to_num(df.set_index('_dt').drop(columns=[dc, tc], errors='ignore')))
     if key == 'tepco' and p.suffix == '.csv':
@@ -1465,6 +1512,10 @@ def load_file(filepath):
         hidx = next(i for i, l in enumerate(lines[:10]) if l.startswith('DATE'))
         df = pd.read_csv(p, encoding='utf-8-sig', skiprows=hidx, on_bad_lines='skip', dtype=str)
         df = df[df['DATE'].astype(str).str.match(r'\d{4}/', na=False)].copy()
+        # 抑制量の「−」は欠測ではなく「出力制御なし」。空欄のままだと日平均が制御のあった時間だけの平均になる
+        for col in df.columns:
+            if '抑制量' in col:
+                df[col] = df[col].replace('−', '0')
         df['_dt'] = _parse_dt_series(df['DATE'], df['TIME'])
         return _normalize(_to_num(df.set_index('_dt').drop(columns=['DATE', 'TIME'], errors='ignore')))
     if key == 'shikoku' and p.suffix in ('.xls', '.xlsx'):
@@ -1518,7 +1569,17 @@ def interval_min(df):
 
 
 def to_30min(df):
-    return df if interval_min(df) <= 30 else df.resample('30min').interpolate('linear')
+    """1時間値を30分値へ補間する。
+
+    補間するのは前後の1時間値が両方ある毎時30分だけで、それより長い欠測は埋めない。
+    """
+    if interval_min(df) <= 30:
+        return df
+    out = df.resample('30min').asfreq()
+    is_new = ~out.index.isin(df.index)
+    mid = (out.shift(1) + out.shift(-1)) / 2
+    out.loc[is_new] = mid.loc[is_new]
+    return out[~(is_new & out.isna().all(axis=1))]
 
 
 def split_signed_cols(df):
@@ -1542,23 +1603,30 @@ def split_signed_cols(df):
     return df
 
 
+# 読み込めなかったファイル {エリアキー: ['ファイル名: 理由', ...]}（取得状況レポート用）
+load_errors: dict[str, list[str]] = {}
+
+
 def load_area(key, from_ym='', to_ym='', normalize=True, save_dir=SAVE_DIR):
     save_dir = Path(save_dir)
     nf = sorted(glob.glob(str(save_dir / '*-*' / f'{key}_*.*')))
     of = sorted(glob.glob(str(save_dir / 'old_format' / f'{key}_*.*')))
     dfs_old, dfs_new = [], []
+    errors: list[str] = []
+    load_errors[key] = errors
     for f in of + nf:
         try:
             df = load_file(f)
             if df is None or df.empty:
-                continue
+                raise ValueError('データ行を認識できません')
             df = df[df.index.notna()]
             df = df.dropna(how='all')
             if df.empty:
                 continue
             (dfs_old if interval_min(df) > 45 else dfs_new).append(df)
-        except Exception:
-            continue
+        except Exception as e:
+            errors.append(f'{Path(f).name}: {type(e).__name__} {str(e)[:80]}'.rstrip())
+            warnings.warn(f'読み込み失敗 {errors[-1]}')
     parts = []
     if dfs_old:
         d = pd.concat(dfs_old).sort_index()
@@ -1569,8 +1637,9 @@ def load_area(key, from_ym='', to_ym='', normalize=True, save_dir=SAVE_DIR):
         parts.append(d[~d.index.duplicated(keep='last')])
     if not parts:
         return None
-    df_all = pd.concat(parts).sort_index()
-    df_all = df_all[~df_all.index.duplicated(keep='last')]
+    # 新旧形式が重なる期間は必ず新形式を採る（ソート前に重複を除く）
+    df_all = pd.concat(parts)
+    df_all = df_all[~df_all.index.duplicated(keep='last')].sort_index()
     if from_ym:
         df_all = df_all[df_all.index >= from_ym]
     if to_ym:
@@ -1599,7 +1668,8 @@ def _cache_is_fresh(key, save_dir=SAVE_DIR):
     )
     if not files:
         return False
-    return all(pt >= Path(f).stat().st_mtime for f in files)
+    # パーサー自体の修正も反映されるよう、このモジュールの更新時刻とも比較する
+    return all(pt >= Path(f).stat().st_mtime for f in [*files, __file__])
 
 
 def get_data(key, use_parquet=True, save_dir=SAVE_DIR):
@@ -1616,7 +1686,8 @@ def get_data(key, use_parquet=True, save_dir=SAVE_DIR):
             pass
     df = load_area(key, save_dir=save_dir)
     df = split_signed_cols(df)
-    if use_parquet and df is not None and not df.empty:
+    # 読み込み失敗がある間はキャッシュせず、毎回エラーを報告する
+    if use_parquet and df is not None and not df.empty and not load_errors.get(key):
         try:
             pp.parent.mkdir(parents=True, exist_ok=True)
             df.to_parquet(pp)
@@ -1669,3 +1740,25 @@ def load_jepx(from_dt='', to_dt='', jepx_dir=JEPX_DIR):
     if to_dt:
         df = df[df.index <= to_dt]
     return df
+
+
+def national_total(frames: dict[str, pd.DataFrame]) -> pd.DataFrame | None:
+    """沖縄を除く9エリアの30分値を合計する。
+
+    全エリアの需要が揃っている時刻だけを返す。公開が遅れているエリアがある期間を含めると、
+    そのエリア分だけ全国の値が低く見えてしまうため。
+    """
+    parts = []
+    for key in AREA_NAMES:
+        if key == 'okinawa':
+            continue
+        df = frames.get(key)
+        if df is None or df.empty or '需要' not in df.columns:
+            return None
+        parts.append(df[df['需要'].notna()].select_dtypes('number'))
+    common = parts[0].index
+    for d in parts[1:]:
+        common = common.intersection(d.index)
+    if common.empty:
+        return None
+    return pd.concat([d.loc[common] for d in parts]).groupby(level=0).sum(min_count=1).sort_index()

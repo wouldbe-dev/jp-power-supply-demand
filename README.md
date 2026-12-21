@@ -68,5 +68,14 @@ git push -u origin main
   ```
 - **従来の Dash アプリを起動**（ダウンロードボタンにも保護ロジックが適用済み）:
   ```powershell
+  pip install -r requirements-local.txt
   python power_dashboard.py
+  ```
+- **月次・電源別の電力量をCSVに書き出す**:
+  ```powershell
+  python monthly_summary.py --unit GWh
+  ```
+- **テスト**（欠けた月・読めないファイルの検出など）:
+  ```powershell
+  python -m unittest discover -s tests -v
   ```

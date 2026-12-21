@@ -1,0 +1,164 @@
+"""データ欠落・マージ破壊・障害時継続の回帰テスト
+
+使い方:
+    python -m unittest discover -s tests -v
+"""
+
+import re
+import sys
+import tempfile
+import unittest
+import warnings
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pandas as pd
+import requests
+
+import jp_stats_core as jcore
+import power_core as core
+
+FIRST = pd.Timestamp('2016-04-01')
+
+
+class CoverageTest(unittest.TestCase):
+    """保存済みデータに欠けた月・読み込めないファイルが無いこと"""
+
+    @classmethod
+    def setUpClass(cls):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            cls.data = {k: core.load_area(k) for k in core.AREA_NAMES}
+        cls.errors = {k: list(core.load_errors[k]) for k in core.AREA_NAMES}
+
+    def test_all_files_are_readable(self):
+        self.assertEqual({k: v for k, v in self.errors.items() if v}, {})
+
+    def test_no_missing_days(self):
+        # 1日48コマのうち1コマの欠け（1時間値→30分値の切り替わり）だけ許容する
+        for key, df in self.data.items():
+            with self.subTest(area=key):
+                demand = df['需要'].dropna()
+                self.assertEqual(demand.index.min(), FIRST)
+                last_full_day = demand.index.max().normalize() - pd.Timedelta(days=1)
+                per_day = demand.resample('D').count().loc[:last_full_day]
+                short = per_day[per_day < 47]
+                self.assertTrue(short.empty, f'{key} 欠けた日: {len(short)}日 {list(short.index[:5])}')
+
+    def test_hokkaido_blackout_is_real_data(self):
+        # 2018-09-06 北海道胆振東部地震のブラックアウト。補間された値では需要が0にならない
+        day = self.data['hepco'].loc['2018-09-06', '需要']
+        self.assertEqual(day.min(), 0)
+
+    def test_chugoku_no_curtailment_is_zero(self):
+        # 元CSVの「−」（出力制御なし）が空欄や補間値にならず、制御量の合計が元CSVと一致すること
+        total = 0.0
+        text = (core.SAVE_DIR / 'old_format' / 'chugoku_FY2022.csv').read_text(encoding='utf-8-sig')
+        for line in text.splitlines():
+            cells = line.split(',')
+            if re.match(r'\d{4}/', line) and cells[9] != '−':
+                total += float(cells[9])
+        s = self.data['chugoku'].loc['2022-04-01':'2023-03-31', '太陽光制御']
+        self.assertFalse(s.isna().any())
+        self.assertAlmostEqual(-s.sum() * 0.5, total, delta=total * 0.001)
+
+    def test_new_format_wins_when_formats_overlap(self):
+        new = core.load_file(core.SAVE_DIR / '2024-01' / 'tepco_202401.csv')
+        merged = self.data['tepco'].loc[new.index, '需要']
+        pd.testing.assert_series_equal(merged, new['需要'], check_names=False, check_freq=False, check_dtype=False)
+
+
+class InterpolationTest(unittest.TestCase):
+    def test_only_half_hours_are_filled(self):
+        idx = pd.date_range('2020-01-01', periods=12, freq='h').append(
+            pd.date_range('2020-02-01', periods=3, freq='h'))
+        out = core.to_30min(pd.DataFrame({'需要': [float(i * 10) for i in range(15)]}, index=idx))
+        self.assertEqual(out.loc['2020-01-01 00:30', '需要'], 5)
+        self.assertEqual(len(out.loc['2020-01-01 11:30':'2020-01-31 23:30']), 0)
+        self.assertEqual(len(out), 15 + 11 + 2)
+
+
+class LegacyMergeTest(unittest.TestCase):
+    """旧形式CSVの1値だけが改訂されても、他の行が失われないこと"""
+
+    def test_one_revision_keeps_all_rows(self):
+        old_dir = core.SAVE_DIR / 'old_format'
+        for name in ('hepco_FY2020_Q1', 'tepco_CAL2020', 'chubu_FY2020', 'chugoku_FY2020',
+                     'okinawa_FY2020', 'tohoku_FY2020_Q1', 'kepco_FY2020', 'kyushu_FY2020_Q1'):
+            with self.subTest(file=name), tempfile.TemporaryDirectory() as tmp:
+                src = old_dir / f'{name}.csv'
+                before = core.load_file(src)
+                text = src.read_text(encoding='utf-8-sig')
+                lines = text.splitlines()
+                i = next(i for i, l in enumerate(lines) if re.match(r'\d{4}/', l))
+                cells = lines[i].split(',')
+                cells[-2 if cells[-1] == '' else -1] = '99999'
+                lines[i] = ','.join(cells)
+                merged, _, _ = core.merge_power_csv(text, '\n'.join(lines) + '\n')
+                out = Path(tmp) / src.name
+                out.write_text(merged, encoding='utf-8-sig')
+                after = core.load_file(out)
+                before = before[before.index.notna()]
+                after = after[after.index.notna()]
+                self.assertEqual(list(after.columns), list(before.columns))
+                pd.testing.assert_series_equal(after['需要'], before['需要'])
+
+
+class NationalTotalTest(unittest.TestCase):
+    def test_only_complete_slots_are_summed(self):
+        idx = pd.date_range('2026-01-01', periods=4, freq='30min')
+        frames = {k: pd.DataFrame({'需要': [100.0] * 4}, index=idx) for k in core.AREA_NAMES}
+        frames['tohoku'] = frames['tohoku'].iloc[:2]
+        out = core.national_total(frames)
+        self.assertEqual(out['需要'].tolist(), [900.0, 900.0])
+        self.assertIsNone(core.national_total({k: v for k, v in frames.items() if k != 'tepco'}))
+
+
+class HepcoDailyTest(unittest.TestCase):
+    def test_confirmed_rows_win_over_daily_report(self):
+        def row(time, ctrl):
+            return ','.join(['2026/11/13', time, '3285'] + ['1'] * 5 + [ctrl] + ['1'] * 13)
+        text = '\n'.join(core._HEPCO_22COL_HEADER + [row('00:00', '-50'), row('00:30', '')]) + '\n'
+        daily = [row(t, '') for t in ('00:00', '00:30', '01:00')]
+        self.assertEqual(core._drop_confirmed_hepco_rows(text, daily), daily[1:])
+
+
+class RetryCountTest(unittest.TestCase):
+    def run_with(self, side_effect):
+        now = core.datetime(2024, 6, 15, tzinfo=core.JST)
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(core, 'month_range', return_value=[(2024, 6)]), \
+                mock.patch.object(core, 'now_jst', return_value=now), \
+                mock.patch.object(core.time, 'sleep'), \
+                mock.patch.object(core, '_request_with_retry', side_effect=side_effect):
+            return core.run_download(tmp, ['tepco'], retry_failed_pass=True)
+
+    def test_failed_retry_is_counted_once(self):
+        stats = self.run_with(requests.ConnectionError('down'))
+        self.assertEqual(stats['error'], 1)
+        self.assertEqual(len(stats['events']['tepco']), 1)
+
+    def test_recovered_retry_is_not_an_error(self):
+        csv_text = (core.SAVE_DIR / '2024-06' / 'tepco_202406.csv').read_text(encoding='utf-8-sig')
+        ok = mock.Mock(content=csv_text.encode('utf-8'))
+        stats = self.run_with([requests.ConnectionError('down'), ok])
+        self.assertEqual(stats['error'], 0)
+        self.assertEqual([e['status'] for e in stats['events']['tepco']], ['new'])
+
+
+class OutageTest(unittest.TestCase):
+    def test_estat_outage_does_not_stop_update(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(jcore, 'JP_STATS_DIR', Path(tmp)), \
+                mock.patch.object(jcore, 'LOCAL_EP002_DIR', Path(tmp) / 'none'), \
+                mock.patch.object(core, '_request_with_retry', side_effect=requests.ConnectionError('down')):
+            res = jcore.update_all_jp_stats()
+            self.assertTrue((Path(tmp) / 'fetch_status.json').exists())
+        self.assertEqual(res['stte']['status'], 'error')
+        self.assertEqual(res['hosoku']['status'], 'error')
+
+
+if __name__ == '__main__':
+    unittest.main()

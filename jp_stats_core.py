@@ -1381,13 +1381,21 @@ def update_all_jp_stats(log_cb=None) -> dict:
         if log_cb:
             log_cb(msg)
 
+    # 1つの統計サイトの障害で、他の統計や後続のコミット・サイト更新まで止めない
+    def safe(label: str, func, **kwargs) -> dict:
+        try:
+            return func(log_cb=log_cb, **kwargs)
+        except Exception as e:
+            log(f'[{label}] ❌ {str(e)[:100]}')
+            return {'status': 'error', 'detail': str(e)[:100]}
+
     JP_STATS_DIR.mkdir(parents=True, exist_ok=True)
     results = {
         'updated_at_jst': core.now_jst().strftime('%Y-%m-%d %H:%M JST'),
-        'stte': fetch_estat_stte(min_year=1990, log_cb=log_cb),
-        'hosoku': fetch_estat_hosoku(log_cb=log_cb),
-        'ember_jp': fetch_ember_japan(log_cb=log_cb),
-        'local_ep002': parse_local_ep002(log_cb=log_cb),
+        'stte': safe('総合エネルギー統計', fetch_estat_stte, min_year=1990),
+        'hosoku': safe('補足調査', fetch_estat_hosoku),
+        'ember_jp': safe('Ember日本', fetch_ember_japan),
+        'local_ep002': safe('電力調査統計', parse_local_ep002),
     }
     status_path = JP_STATS_DIR / 'fetch_status.json'
     status_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')

@@ -47,6 +47,8 @@ jobs:
   update-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      fetch_outcome: ${{ steps.fetch.outcome }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -62,7 +64,10 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # 一部エリアの取得エラーでは止めず、取得できた分の保存と公開を続ける（最後の report ジョブで失敗を通知）
       - name: Fetch latest utility & JEPX CSVs (with data-loss protection)
+        id: fetch
+        continue-on-error: true
         if: ${{ inputs.skip_download != true }}
         env:
           PYTHONUTF8: '1'
@@ -127,3 +132,14 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  report:
+    name: Report fetch errors
+    needs: [update-and-build, deploy]
+    if: ${{ !cancelled() && needs.update-and-build.outputs.fetch_outcome == 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if some sources could not be fetched
+        run: |
+          echo "::error::一部データの取得または読み込みに失敗しました。Job Summary と「データ取得状況」タブを確認してください。"
+          exit 1

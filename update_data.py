@@ -53,6 +53,8 @@ def _inspect_latest_dates(areas: list[str]) -> dict:
                 info[key] = {'name': core.AREA_NAMES.get(key, key), 'first_date': None, 'last_date': None, 'rows': 0}
         except Exception as e:
             info[key] = {'name': core.AREA_NAMES.get(key, key), 'error': str(e)[:120]}
+        if core.load_errors.get(key):
+            info[key]['load_errors'] = core.load_errors[key]
 
     try:
         df_j = core.load_jepx()
@@ -104,13 +106,15 @@ def _write_step_summary(status_doc: dict) -> None:
             f"{e.get('month') or ('FY' + str(e.get('fy')))}:{e.get('status')}"
             for e in evs[:5]
         ) or '変更なし'
+        if meta.get('load_errors'):
+            ev_str += f" / ⚠ 読み込み失敗 {len(meta['load_errors'])}件: {', '.join(meta['load_errors'][:3])}"
         lines.append(f"| {meta.get('name', key)} | `{meta.get('last_date') or 'N/A'}` | {ev_str} |")
 
     with open(summary_path, 'a', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
 
 
-def main():
+def main() -> int:
     ap = argparse.ArgumentParser(description='各社電力需給CSV & JEPXスポット価格 日次自動取得')
     ap.add_argument('--areas', nargs='*', default=list(core.AREA_NAMES.keys()))
     ap.add_argument('--exclude-areas', nargs='*', default=[], help='自動取得から除外するエリア 例: okinawa')
@@ -175,6 +179,15 @@ def main():
     print(f'✅ ステータス保存: {status_path}', flush=True)
     _write_step_summary(status_doc)
 
+    # 再試行しても取得できなかった対象や読めないファイルがあれば、終了コード1で知らせる
+    # （404の未公開は正常。取得できた分の保存とステータス出力は済んでいる）
+    n_err = power_stats.get('error', 0) + (jepx_stats or {}).get('error', 0)
+    n_load = sum(len(m.get('load_errors', [])) for m in latest.values())
+    if n_err or n_load:
+        print(f'❌ 取得エラー {n_err}件 / 読み込み失敗 {n_load}件', flush=True)
+        return 1
+    return 0
+
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

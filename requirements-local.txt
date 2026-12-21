@@ -1,0 +1,5 @@
+# ローカルの power_dashboard.py を使う場合（自動取得とサイト生成は requirements.txt だけで動く）
+-r requirements.txt
+dash>=2.14.0
+dash-bootstrap-components>=1.5.0
+plotly>=5.18.0

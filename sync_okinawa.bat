@@ -13,7 +13,7 @@ echo  沖縄電力 CSV ローカル取得 ＆ GitHub 自動同期
 echo ========================================================
 echo.
 echo [1/3] GitHub の最新データを取得中 (git pull)...
-git pull --rebase origin main
+git pull --rebase --autostash origin main
 if errorlevel 1 (
     echo [ERROR] git pull に失敗しました。未コミットの変更がないか確認してください。
     pause
@@ -23,14 +23,16 @@ if errorlevel 1 (
 echo.
 echo [2/3] 沖縄電力の最新CSVを取得中...
 "%PYEXE%" update_data.py --areas okinawa --no-jepx --retry-pass
-if errorlevel 1 (
-    echo [ERROR] 沖縄電力のデータ取得に失敗しました。
-    pause
-    exit /b 1
-)
+set FETCH_RC=%errorlevel%
 
 rem fetch_status.json は GitHub Actions 側が管理するためローカル差分を戻して競合を防ぐ
 git checkout -- power_data/fetch_status.json 2>nul
+
+if not "%FETCH_RC%"=="0" (
+    echo [ERROR] 取得できなかったデータか、読み込めないファイルがあります。上のログを確認してください。
+    pause
+    exit /b 1
+)
 
 echo.
 echo [3/3] 沖縄CSVに変更があれば GitHub へプッシュします...

@@ -65,6 +65,7 @@ def _export_area_datasets(
     jepx_df: pd.DataFrame | None,
     out_data_dir: Path,
     min_30min_ym: str | None = None,
+    full_days_only: bool = False,
 ) -> dict:
     """1エリア（またはnational）の日次JSON・月別30分JSONを出力し、メタ情報を返す。"""
     cols = [c for c in core.COLS_ORDER if c in df.columns and df[c].notna().any()]
@@ -82,6 +83,9 @@ def _export_area_datasets(
 
     # 1) 日次平均JSON（全期間）＋ 30分値ベースの日次最大需要（ピーク値・発生時刻）
     daily = df_use.resample('D').mean()
+    if full_days_only:
+        # 途中までの日は日平均が偏るため日次集計から除く（形式切り替わりの1コマ欠けは許容）
+        daily = daily[df_use['需要'].resample('D').count() >= 47]
     daily = daily.dropna(how='all')
     daily_payload = {
         'd': [ts.strftime('%Y-%m-%d') for ts in daily.index],
@@ -1489,6 +1493,7 @@ async function renderStack() {
   let grain = $('st-grain').value;
   const showJepx = $('st-jepx').checked;
   const jepxType = $('st-jepx-type').value;
+  const areaNote = STATE.meta.areas[area]?.note || '';
 
   if (!fromDate || !toDate || fromDate > toDate) {
     showMsg('st-msg', '開始日は終了日以前の日付を指定してください。', true);
@@ -1505,9 +1510,9 @@ async function renderStack() {
       }
       showMsg('st-msg', '30分値データを読み込み中...');
       data = await load30MinRange(area, fromDate, toDate);
-      showMsg('st-msg', '');
+      showMsg('st-msg', areaNote);
     } else {
-      showMsg('st-msg', '');
+      showMsg('st-msg', areaNote);
       const daily = await loadDaily(area);
       data = aggregateDaily(daily, fromDate, toDate, grain);
     }
@@ -1950,6 +1955,8 @@ function renderStatus() {
   for (const [k, info] of Object.entries(STATE.meta.areas)) {
     if (k === 'national') continue;
     const evs = eventsMap[k] || [];
+    const loadErrs = (fs.latest?.[k]?.load_errors || []).map(m =>
+      `<span class="pill pill-err">読み込み失敗 ${m.split(':')[0]}</span>`).join(' ');
     const evHtml = evs.length ? evs.map(e => {
       const st = e.status || '';
       if (st === 'local_only') {
@@ -1965,7 +1972,7 @@ function renderStatus() {
         <td>${info.first} 〜 ${info.last}</td>
         <td><code>${info.last_ts}</code></td>
         <td>${info.rows.toLocaleString()}</td>
-        <td>${evHtml}</td>
+        <td>${loadErrs} ${evHtml}</td>
       </tr>
     `);
   }
@@ -3660,7 +3667,7 @@ def build_site(out_dir: Path, min_30min_ym: str | None = None) -> dict:
     jepx_df = core.load_jepx()
 
     areas_meta = {}
-    nat_frames = []
+    nat_frames = {}
 
     for key, name in core.AREA_NAMES.items():
         print(f'集計・JSON書き出し中: {name} ({key}) ...', flush=True)
@@ -3672,14 +3679,23 @@ def build_site(out_dir: Path, min_30min_ym: str | None = None) -> dict:
         info['name'] = name
         areas_meta[key] = info
         if key != 'okinawa':
-            nat_frames.append(df.select_dtypes('number'))
+            nat_frames[key] = df
 
     # 全国合計（沖縄除く）
-    if nat_frames:
+    nat_df = core.national_total(nat_frames)
+    if nat_df is None:
+        print('  ⚠ 9エリアが揃わないため全国合計は出力しません', flush=True)
+    else:
         print('集計・JSON書き出し中: 全国合計（沖縄除く） ...', flush=True)
-        nat_df = pd.concat(nat_frames).groupby(level=0).sum(min_count=1).sort_index()
-        nat_info = _export_area_datasets('national', nat_df, jepx_df, data_dir, min_30min_ym=min_30min_ym)
+        nat_info = _export_area_datasets('national', nat_df, jepx_df, data_dir, min_30min_ym=min_30min_ym, full_days_only=True)
         nat_info['name'] = '全国合計（沖縄除く）'
+        lasts = {k: d['需要'].last_valid_index() for k, d in nat_frames.items()}
+        behind = [core.AREA_NAMES[k] for k, t in lasts.items() if t < max(lasts.values()) - pd.Timedelta(days=1)]
+        if behind:
+            nat_info['note'] = (
+                f"全国合計は9エリアのデータが揃う {nat_info['last_ts']} まで表示しています"
+                f"（{'・'.join(behind)}のデータ待ち）。日次以上の粒度は1日分が揃った日までです。"
+            )
         # 全国合計を先頭に配置
         ordered_areas = {'national': nat_info}
         ordered_areas.update(areas_meta)
