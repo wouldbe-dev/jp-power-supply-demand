@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-21 09:33:45 JST",
-  "elapsed_sec": 166.2,
+  "updated_at_jst": "2026-12-21 10:14:12 JST",
+  "elapsed_sec": 145.7,
   "power_stats": {
     "new": 0,
     "update": 8,
@@ -11,34 +11,45 @@
   },
   "jepx_stats": {
     "new": 0,
-    "update": 0,
+    "update": 1,
     "protected": 0,
-    "skip": 15,
+    "skip": 14,
     "error": 0,
-    "events": []
+    "events": [
+      {
+        "fy": 2026,
+        "status": "updated",
+        "existing_valid": 12720,
+        "new_valid": 12768,
+        "merged_total": 12768,
+        "added": 48,
+        "updated": 0,
+        "preserved": 0
+      }
+    ]
   },
   "area_events": {
     "hepco": [
       {
         "month": "2026-12",
         "status": "protected_kept",
-        "existing_valid": 973,
+        "existing_valid": 978,
         "new_valid": 624,
         "merged_total": 1488,
         "added": 0,
         "updated": 0,
-        "preserved": 349,
+        "preserved": 354,
         "preserved_dropped": 0,
-        "preserved_blanked": 349
+        "preserved_blanked": 354
       },
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 973,
-        "new_valid": 66,
+        "existing_valid": 978,
+        "new_valid": 68,
         "merged_total": 1488,
         "added": 0,
-        "updated": 5,
+        "updated": 2,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
@@ -90,10 +101,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 973,
-        "new_valid": 978,
-        "merged_total": 978,
-        "added": 5,
+        "existing_valid": 978,
+        "new_valid": 980,
+        "merged_total": 980,
+        "added": 2,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -104,10 +115,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 972,
-        "new_valid": 978,
-        "merged_total": 978,
-        "added": 6,
+        "existing_valid": 978,
+        "new_valid": 979,
+        "merged_total": 979,
+        "added": 1,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -118,11 +129,11 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 972,
-        "new_valid": 978,
+        "existing_valid": 978,
+        "new_valid": 979,
         "merged_total": 1488,
         "added": 0,
-        "updated": 13,
+        "updated": 1,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
@@ -132,10 +143,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 972,
-        "new_valid": 978,
-        "merged_total": 978,
-        "added": 6,
+        "existing_valid": 978,
+        "new_valid": 979,
+        "merged_total": 979,
+        "added": 1,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -146,10 +157,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 973,
-        "new_valid": 978,
-        "merged_total": 978,
-        "added": 5,
+        "existing_valid": 978,
+        "new_valid": 980,
+        "merged_total": 980,
+        "added": 2,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -160,10 +171,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 973,
-        "new_valid": 978,
-        "merged_total": 978,
-        "added": 5,
+        "existing_valid": 978,
+        "new_valid": 979,
+        "merged_total": 979,
+        "added": 1,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -174,10 +185,10 @@
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 973,
-        "new_valid": 978,
-        "merged_total": 978,
-        "added": 5,
+        "existing_valid": 978,
+        "new_valid": 979,
+        "merged_total": 979,
+        "added": 1,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
@@ -195,8 +206,8 @@
     "hepco": {
       "name": "北海道電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 08:30",
-      "rows": 187985
+      "last_date": "2026-12-21 09:30",
+      "rows": 187987
     },
     "tohoku": {
       "name": "東北電力",
@@ -207,44 +218,44 @@
     "tepco": {
       "name": "東京電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 08:30",
-      "rows": 187986
+      "last_date": "2026-12-21 09:30",
+      "rows": 187988
     },
     "chubu": {
       "name": "中部電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 08:30",
-      "rows": 187985
+      "last_date": "2026-12-21 09:00",
+      "rows": 187986
     },
     "hokuriku": {
       "name": "北陸電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 08:30",
-      "rows": 187985
+      "last_date": "2026-12-21 09:00",
+      "rows": 187986
     },
     "kepco": {
       "name": "関西電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 08:30",
-      "rows": 187985
+      "last_date": "2026-12-21 09:00",
+      "rows": 187986
     },
     "chugoku": {
       "name": "中国電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 08:30",
-      "rows": 187985
+      "last_date": "2026-12-21 09:30",
+      "rows": 187987
     },
     "shikoku": {
       "name": "四国電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 08:30",
-      "rows": 187985
+      "last_date": "2026-12-21 09:00",
+      "rows": 187986
     },
     "kyushu": {
       "name": "九州電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-21 08:30",
-      "rows": 187985
+      "last_date": "2026-12-21 09:00",
+      "rows": 187986
     },
     "okinawa": {
       "name": "沖縄電力",
@@ -255,8 +266,8 @@
     "jepx": {
       "name": "JEPXスポット価格",
       "first_date": "2005-04-02",
-      "last_date": "2026-12-21 23:30",
-      "rows": 380160
+      "last_date": "2026-12-22 23:30",
+      "rows": 380208
     }
   }
 }
