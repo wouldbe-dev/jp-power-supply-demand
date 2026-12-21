@@ -53,6 +53,7 @@ def main() -> int:
             for pat in (
                 '1-*.xlsx', '1-*.xls', '2-1-*.xlsx', '2-1-*.xls',
                 '5-1-*.xlsx', '5-1-*.xls', '5-2-*.xlsx', '5-2-*.xls',
+                '5-3-*.xlsx',
                 'jikahatsu*.xlsx',
                 'steleep002_1-1*.xls', 'steleep002_2-1*.xls',
                 'steleep002_5-1*.xls', 'steleep002_5-2*.xls',

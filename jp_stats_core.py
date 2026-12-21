@@ -1272,7 +1272,12 @@ def parse_local_ep002(ep_dir: Path | None = None, log_cb=None) -> dict:
             is_1_1 = bool(re.match(r'^(?:steleep002_)?1-(?:1-)?(?:20\d{2}|h\d{2}|r\d{1,2})', name) or name.startswith('steleep002_1-1'))
             is_2_1 = bool(re.match(r'^(?:steleep002_)?2-1-(?:20\d{2}|h\d{2}|r\d{1,2})', name) or name.startswith('steleep002_2-1'))
             is_5_1 = name.startswith('5-1-') or name.startswith('steleep002_5-1')
-            is_5_2 = name.startswith('5-2-') or name.startswith('steleep002_5-2')
+            # 2016年度のみ 5-2-H28(速報) と 5-3-H28(確報) に分離。アルファベット順で 5-3-* が後勝ちとなるため確報が優先される。
+            is_5_2 = (
+                name.startswith('5-2-')
+                or name.startswith('steleep002_5-2')
+                or (name.startswith('5-3-') and fp.suffix.lower() == '.xlsx')
+            )
 
             # (A) 1-1-* / 1-h28 / 1-h29 / 1-2018 / steleep002_1-1* -> 電気事業者 設備容量(GW)
             if is_1_1:
