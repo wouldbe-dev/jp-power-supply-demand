@@ -189,10 +189,15 @@ def _parse_stte_workbook(raw_bytes: bytes, fy: int) -> dict | None:
         p_tot = val(ec, erow, '#190000', '$1400') / 1000.0
 
         # ── 発電電力量 (固有単位表: 10^6 kWh = GWh) ──
-        # 事業用発電（揚水除く #241000、古い表は #240000）
-        gen_util = val(oc, orow, '#241000', '$1200')
+        # 事業用発電（揚水除く）:
+        #   2016年度以降は #240000 = #241000(揚水除く) + #242000(揚水・負値)
+        #   2015年度以前は #240000 = #241000(一般) + #245000(外部/卸・PPS) + #242000(揚水・負値)
+        # よって全年度共通で #240000 - min(0, #242000) が「揚水除く事業用発電計」となる。
+        gen_util_net = val(oc, orow, '#240000', '$1200')
+        pump_loss = min(0.0, val(oc, orow, '#242000', '$1200'))
+        gen_util = gen_util_net - pump_loss
         if gen_util <= 0:
-            gen_util = val(oc, orow, '#240000', '$1200')
+            gen_util = val(oc, orow, '#241000', '$1200')
         gen_auto = val(oc, orow, '#250000', '$1200')
         gen_tot = gen_util + gen_auto
         # 自家用→事業用への逆潮流・売電振替（#240000 の $1230 が負値で表現される）
