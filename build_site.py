@@ -893,6 +893,22 @@ INDEX_HTML = r"""<!DOCTYPE html>
             <button class="btn" data-ov-preset="all">全期間</button>
           </div>
         </div>
+        <div class="ctrl-group">
+          <label for="ov-order">積み上げ順</label>
+          <select id="ov-order">
+            <option value="default" selected>標準（火力が上）</option>
+            <option value="base">原子力・水力が下、太陽光が上</option>
+            <option value="thermal">火力が下</option>
+            <option value="re">再エネが下</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label for="ov-mode">積み上げ表示</label>
+          <select id="ov-mode">
+            <option value="mw" selected>実量（MW）</option>
+            <option value="pct">割合（合計100%）</option>
+          </select>
+        </div>
         <div class="ctrl-group" style="min-width:auto">
           <label>スポット価格</label>
           <div class="checkbox-row">
@@ -1556,6 +1572,108 @@ function pushSmoothed(traces, raw, smoothY, smoothName, group) {
   return { idx, color };
 }
 
+// 積み上げ面のトレースを作る。割合表示では供給側（正の値）の合計を100%とし、合計MWの透明トレースも加える
+function stackTraces(data, stackCols, negSet, isPct) {
+  const colors = STATE.meta.stack_colors;
+  const total = isPct ? data.x.map((_, i) =>
+    stackCols.reduce((sum, c) => sum + Math.max(0, data.c[c][i] || 0), 0)) : null;
+  const traces = stackCols.map(c => {
+    const isNeg = negSet.has(c);
+    // stackgroup内で異符号が混ざると軸ズレを起こすため、posは>=0・negは<=0に揃える
+    const mw = data.c[c].map(v => {
+      if (v === null || v === undefined) return null;
+      return isNeg ? Math.min(0, v) : Math.max(0, v);
+    });
+    return {
+      x: data.x,
+      y: isPct ? mw.map((v, i) => (v === null || !total[i] ? null : v / total[i] * 100)) : mw,
+      customdata: isPct ? mw : undefined,
+      name: c,
+      type: 'scatter',
+      mode: 'lines',
+      stackgroup: isNeg ? 'neg' : 'pos',
+      line: { width: 0.6, color: colors[c] || '#888' },
+      fillcolor: colors[c] || '#888',
+      hovertemplate: isPct ? '%{y:.1f}%（%{customdata:,.0f} MW）' : '%{y:,.0f} MW',
+    };
+  });
+  if (isPct) {
+    traces.push({
+      x: data.x,
+      y: total.map(v => (v ? 100 : null)),
+      customdata: total,
+      name: '供給合計',
+      type: 'scatter',
+      mode: 'lines',
+      showlegend: false,
+      line: { color: 'rgba(255,255,255,0)', width: 0 },
+      hovertemplate: '<b>%{customdata:,.0f} MW</b>',
+    });
+  }
+  return traces;
+}
+
+// 需要・最大需要の線を追加する。日次の長期間では7日集計の線を重ね、その切り替え対象を返す
+function pushDemandTraces(traces, data, { isFine, grain, maxName }) {
+  const canSmooth = grain === 'D' && daysDiff(data.x[0], data.x[data.x.length - 1]) > DEMAND_SMOOTH_DAYS;
+  const smoothed = [];
+  if (data.c['需要']) {
+    const raw = {
+      x: data.x,
+      y: data.c['需要'],
+      name: isFine ? '需要' : '需要（平均）',
+      type: 'scatter',
+      mode: 'lines',
+      line: { color: '#ffffff', width: 2 },
+      hovertemplate: '%{y:,.0f} MW',
+    };
+    if (canSmooth) smoothed.push(pushSmoothed(traces, raw, rolling7(raw.y, mean7), '需要（7日移動平均）', 'demand'));
+    else traces.push(raw);
+  }
+  if (!isFine && data.dem_max && data.dem_max.some(v => v !== null)) {
+    const raw = {
+      x: data.x,
+      y: data.dem_max,
+      name: maxName,
+      type: 'scatter',
+      mode: 'lines',
+      visible: 'legendonly',
+      line: { color: '#ffeb3b', width: 1.8, dash: 'dash' },
+      customdata: data.dem_max_ts || data.x,
+      hovertemplate: '%{y:,.0f} MW (%{customdata})',
+    };
+    if (canSmooth) smoothed.push(pushSmoothed(traces, raw, rolling7(raw.y, max7), '最大需要（7日間の最大）', 'demand_max'));
+    else traces.push(raw);
+  }
+  return smoothed;
+}
+
+// 拡大して短い期間を見ているときは、7日集計ではなく日次の線に切り替える
+function attachSmoothToggle(chart, smoothed) {
+  if (!smoothed.length) return;
+  let smooth = true;
+  chart.on('plotly_relayout', async () => {
+    const [r0, r1] = chart.layout.xaxis.range.map(v => new Date(v).getTime());
+    const want = (r1 - r0) / 86400000 > DEMAND_SMOOTH_DAYS;
+    if (want === smooth) return;
+    smooth = want;
+    const st = smoothed.map(g => smoothLineStyle(want, g.color));
+    await Plotly.restyle(chart, {
+      'line.color': st.flatMap(t => t['line.color']),
+      showlegend: st.flatMap(t => t.showlegend),
+    }, smoothed.flatMap(g => g.idx));
+  });
+}
+
+function stackYAxis(isPct) {
+  return {
+    title: isPct ? '供給合計に占める割合（%）' : 'MW（平均）',
+    gridcolor: '#252c40',
+    zerolinecolor: '#555',
+    ...(isPct ? { range: [0, 100] } : {}),
+  };
+}
+
 async function renderStack() {
   const area = $('st-area').value;
   let fromDate = $('st-from').value;
@@ -1610,47 +1728,11 @@ async function renderStack() {
   // 割合表示では供給側（正の値）だけを合計100%で積み、揚水動力・充電・出力制御などは除く
   if (isPct) availableCols = availableCols.filter(c => !negSet.has(c));
   const stackCols = orderForStacking(availableCols, $('st-order').value);
-  const supplyTotal = isPct ? data.x.map((_, i) =>
-    stackCols.reduce((sum, c) => sum + Math.max(0, data.c[c][i] || 0), 0)) : null;
-  const colors = STATE.meta.stack_colors;
-
-  const traces = [];
-  for (const c of stackCols) {
-    const isNeg = negSet.has(c);
-    // stackgroup内で異符号が混ざると軸ズレを起こすため、posは>=0・negは<=0に揃える
-    const yVals = data.c[c].map(v => {
-      if (v === null || v === undefined) return null;
-      return isNeg ? Math.min(0, v) : Math.max(0, v);
-    });
-    traces.push({
-      x: data.x,
-      y: isPct ? yVals.map((v, i) => (v === null || !supplyTotal[i] ? null : v / supplyTotal[i] * 100)) : yVals,
-      customdata: isPct ? yVals : undefined,
-      name: c,
-      type: 'scatter',
-      mode: 'lines',
-      stackgroup: isNeg ? 'neg' : 'pos',
-      line: { width: 0.6, color: colors[c] || '#888' },
-      fillcolor: colors[c] || '#888',
-      hovertemplate: isPct ? '%{y:.1f}%（%{customdata:,.0f} MW）' : '%{y:,.0f} MW',
-    });
-  }
+  const traces = stackTraces(data, stackCols, negSet, isPct);
 
   // ホバー時に積み上げ発電合計（MW）も表示する透明トレース
   const stPosGenCols = GEN_POSITIVE_COLS.filter(c => data.c[c]);
-  if (isPct) {
-    traces.push({
-      x: data.x,
-      y: supplyTotal.map(v => (v ? 100 : null)),
-      customdata: supplyTotal,
-      name: '供給合計',
-      type: 'scatter',
-      mode: 'lines',
-      showlegend: false,
-      line: { color: 'rgba(255,255,255,0)', width: 0 },
-      hovertemplate: '<b>%{customdata:,.0f} MW</b>',
-    });
-  } else if (stPosGenCols.length) {
+  if (!isPct && stPosGenCols.length) {
     const stGenSum = data.x.map((_, i) => {
       let s = 0, any = false;
       for (const c of stPosGenCols) {
@@ -1671,37 +1753,8 @@ async function renderStack() {
     });
   }
 
-  const canSmooth = grain === 'D' && daysDiff(data.x[0], data.x[data.x.length - 1]) > DEMAND_SMOOTH_DAYS;
-  const smoothed = [];
   // 需要・最大需要はMWの線なので、割合表示では描かない
-  if (!isPct && data.c['需要']) {
-    const raw = {
-      x: data.x,
-      y: data.c['需要'],
-      name: grain === '30min' ? '需要' : '需要（平均）',
-      type: 'scatter',
-      mode: 'lines',
-      line: { color: '#ffffff', width: 2 },
-      hovertemplate: '%{y:,.0f} MW',
-    };
-    if (canSmooth) smoothed.push(pushSmoothed(traces, raw, rolling7(raw.y, mean7), '需要（7日移動平均）', 'demand'));
-    else traces.push(raw);
-  }
-  if (!isPct && grain !== '30min' && data.dem_max && data.dem_max.some(v => v !== null)) {
-    const raw = {
-      x: data.x,
-      y: data.dem_max,
-      name: '最大需要(30分ピーク)',
-      type: 'scatter',
-      mode: 'lines',
-      visible: 'legendonly',
-      line: { color: '#ffeb3b', width: 1.8, dash: 'dash' },
-      customdata: data.dem_max_ts || data.x,
-      hovertemplate: '%{y:,.0f} MW (%{customdata})',
-    };
-    if (canSmooth) smoothed.push(pushSmoothed(traces, raw, rolling7(raw.y, max7), '最大需要（7日間の最大）', 'demand_max'));
-    else traces.push(raw);
-  }
+  const smoothed = isPct ? [] : pushDemandTraces(traces, data, { isFine: grain === '30min', grain, maxName: '最大需要(30分ピーク)' });
 
   const jpSeries = (jepxType === 'area' && data.jp_area) ? data.jp_area : data.jp_sys;
   const jpLabel = (jepxType === 'area' && data.jp_area) ? 'JEPXエリアP (円/kWh)' : 'JEPXシステムP (円/kWh)';
@@ -1740,12 +1793,7 @@ async function renderStack() {
     title: `${areaName} 電源構成${isPct ? '比' : ''}（${fromDate} 〜 ${toDate} / ${grain}）`,
     hovermode: 'x unified',
     margin: { t: 54, b: 46, l: 64, r: useJepx ? 64 : 20 },
-    yaxis: {
-      title: isPct ? '供給合計に占める割合（%）' : 'MW（平均）',
-      gridcolor: '#252c40',
-      zerolinecolor: '#555',
-      ...(isPct ? { range: [0, 100] } : {}),
-    },
+    yaxis: stackYAxis(isPct),
     xaxis: { gridcolor: '#252c40' },
     legend: { orientation: 'h', y: -0.18 },
   };
@@ -1762,22 +1810,7 @@ async function renderStack() {
   layout.legend.traceorder = 'reversed';  // legendgroupを使うと既定の並び（需要が先頭）が変わるため明示
   layout.xaxis.hoverformat = { '30min': '%Y-%m-%d %H:%M', M: '%Y-%m' }[grain] || '%Y-%m-%d';
   await Plotly.newPlot('st-chart', traces, layout, { responsive: true });
-  if (smoothed.length) {
-    // 拡大して短い期間を見ているときは、7日集計ではなく日次の線に切り替える
-    const chart = $('st-chart');
-    let smooth = true;
-    chart.on('plotly_relayout', async () => {
-      const [r0, r1] = chart.layout.xaxis.range.map(v => new Date(v).getTime());
-      const want = (r1 - r0) / 86400000 > DEMAND_SMOOTH_DAYS;
-      if (want === smooth) return;
-      smooth = want;
-      const st = smoothed.map(g => smoothLineStyle(want, g.color));
-      await Plotly.restyle(chart, {
-        'line.color': st.flatMap(t => t['line.color']),
-        showlegend: st.flatMap(t => t.showlegend),
-      }, smoothed.flatMap(g => g.idx));
-    });
-  }
+  attachSmoothToggle($('st-chart'), smoothed);
 
   // KPI & シェア推移（再エネ比率・VRE/太陽/風力比率・出力制御率・原発比率・発電電力量GWh）
   const n = data.x.length;
@@ -2300,6 +2333,7 @@ async function renderOverseas() {
   const toDate = $('ov-to').value;
   const isCoarse = info.resolution === 'monthly' || info.resolution === 'yearly';
   const grain = isCoarse ? 'M' : $('ov-grain').value;
+  const isPct = $('ov-mode').value === 'pct';
   const showPrice = $('ov-price').checked && info.has_price;
 
   if (!fromDate || !toDate || fromDate > toDate) {
@@ -2417,33 +2451,13 @@ async function renderOverseas() {
   const availableCols = STATE.meta.cols_order.filter(c =>
     data.c[c] && data.c[c].some(v => v !== null && v !== undefined)
   );
-  const stackCols = orderForStacking(availableCols);
   const negSet = new Set(['連系線移出', ...STATE.meta.neg_real_cols, ...STATE.meta.neg_ctrl_cols]);
-  const colors = STATE.meta.stack_colors;
-
-  const traces = [];
-  for (const c of stackCols) {
-    const isNeg = negSet.has(c);
-    const yVals = data.c[c].map(v => {
-      if (v === null || v === undefined) return null;
-      return isNeg ? Math.min(0, v) : Math.max(0, v);
-    });
-    traces.push({
-      x: data.x,
-      y: yVals,
-      name: c,
-      type: 'scatter',
-      mode: 'lines',
-      stackgroup: isNeg ? 'neg' : 'pos',
-      line: { width: 0.6, color: colors[c] || '#888' },
-      fillcolor: colors[c] || '#888',
-      hovertemplate: '%{y:,.0f} MW',
-    });
-  }
+  const stackCols = orderForStacking(isPct ? availableCols.filter(c => !negSet.has(c)) : availableCols, $('ov-order').value);
+  const traces = stackTraces(data, stackCols, negSet, isPct);
 
   // ホバー時に積み上げ発電合計（MW）も表示する透明トレース
   const ovPosGenCols = GEN_POSITIVE_COLS.filter(c => data.c[c]);
-  if (ovPosGenCols.length) {
+  if (!isPct && ovPosGenCols.length) {
     const ovGenSum = data.x.map((_, i) => {
       let s = 0, any = false;
       for (const c of ovPosGenCols) {
@@ -2464,30 +2478,8 @@ async function renderOverseas() {
     });
   }
 
-  if (data.c['需要']) {
-    traces.push({
-      x: data.x,
-      y: data.c['需要'],
-      name: grain === 'fine' ? '需要' : '需要（平均）',
-      type: 'scatter',
-      mode: 'lines',
-      line: { color: '#ffffff', width: 2 },
-      hovertemplate: '%{y:,.0f} MW',
-    });
-  }
-  if (grain !== 'fine' && data.dem_max && data.dem_max.some(v => v !== null)) {
-    traces.push({
-      x: data.x,
-      y: data.dem_max,
-      name: '最大需要(ピーク)',
-      type: 'scatter',
-      mode: 'lines',
-      visible: 'legendonly',
-      line: { color: '#ffeb3b', width: 1.8, dash: 'dash' },
-      customdata: data.dem_max_ts || data.x,
-      hovertemplate: '%{y:,.0f} MW (%{customdata})',
-    });
-  }
+  // 需要・最大需要はMWの線なので、割合表示では描かない
+  const smoothed = isPct ? [] : pushDemandTraces(traces, data, { isFine: grain === 'fine', grain, maxName: '最大需要(ピーク)' });
 
   const usePrice = showPrice && data.price && data.price.some(v => v !== null);
   const pUnit = info.price_unit || 'EUR/MWh';
@@ -2511,10 +2503,10 @@ async function renderOverseas() {
     paper_bgcolor: '#151926',
     plot_bgcolor: '#0f1320',
     font: { color: '#e6ebf5' },
-    title: `${info.name} 電源構成（${fromDate} 〜 ${toDate} / ${grainDisp}）`,
+    title: `${info.name} 電源構成${isPct ? '比' : ''}（${fromDate} 〜 ${toDate} / ${grainDisp}）`,
     hovermode: 'x unified',
     margin: { t: 54, b: 46, l: 64, r: usePrice ? 68 : 20 },
-    yaxis: { title: 'MW（平均）', gridcolor: '#252c40', zerolinecolor: '#555' },
+    yaxis: stackYAxis(isPct),
     xaxis: { gridcolor: '#252c40' },
     legend: { orientation: 'h', y: -0.18 },
   };
@@ -2524,7 +2516,10 @@ async function renderOverseas() {
       color: '#00f5ff', tickfont: { color: '#00f5ff' },
     };
   }
-  Plotly.newPlot('ov-chart', traces, layout, { responsive: true });
+  layout.legend.traceorder = 'reversed';
+  layout.xaxis.hoverformat = info.resolution === 'yearly' ? '%Y' : ({ fine: '%Y-%m-%d %H:%M', M: '%Y-%m' }[grain] || '%Y-%m-%d');
+  await Plotly.newPlot('ov-chart', traces, layout, { responsive: true });
+  attachSmoothToggle($('ov-chart'), smoothed);
 
   // KPI & 再エネ/VRE(太陽・風力)/原発比率推移・発電電力量(GWh)
   const n = data.x.length;
@@ -3718,6 +3713,8 @@ async function init() {
   $('ov-region').addEventListener('change', onOverseasRegionChange);
   $('ov-run').addEventListener('click', renderOverseas);
   $('ov-grain').addEventListener('change', renderOverseas);
+  $('ov-order').addEventListener('change', renderOverseas);
+  $('ov-mode').addEventListener('change', renderOverseas);
   $('ov-price').addEventListener('change', renderOverseas);
   $('ov-csv').addEventListener('click', downloadOverseasCsv);
 
