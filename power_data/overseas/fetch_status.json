@@ -1,13 +1,13 @@
 {
-  "updated_at_jst": "2026-12-22 11:01:33 JST",
-  "elapsed_sec": 73.6,
+  "updated_at_jst": "2026-12-22 11:07:32 JST",
+  "elapsed_sec": 69.2,
   "eia_configured": true,
   "results": {
     "caiso": {
       "status": "ok",
       "new": 0,
-      "updated": 1,
-      "unchanged": 0,
+      "updated": 0,
+      "unchanged": 1,
       "rows": 468,
       "errors": 0
     },
@@ -15,36 +15,36 @@
       "eu": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 242
       },
       "de": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 483
       },
       "fr": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 482
       },
       "es": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 482
       },
       "uk": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 476
       }
     },
@@ -52,29 +52,29 @@
       "de": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 482
       },
       "fr": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 482
       },
       "es": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 482
       },
       "ua": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 482
       }
     },
