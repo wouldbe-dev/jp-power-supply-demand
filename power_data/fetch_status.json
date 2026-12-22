@@ -1,13 +1,13 @@
 {
-  "updated_at_jst": "2026-12-22 11:06:22 JST",
-  "elapsed_sec": 145.5,
+  "updated_at_jst": "2026-12-23 06:40:14 JST",
+  "elapsed_sec": 103.1,
   "power_stats": {
     "new": 0,
-    "update": 1,
+    "update": 10,
     "protected": 1,
-    "skip": 1157,
+    "skip": 1152,
     "nodata": 0,
-    "error": 4
+    "error": 0
   },
   "jepx_stats": {
     "new": 0,
@@ -30,50 +30,144 @@
         "preserved": 69,
         "preserved_dropped": 0,
         "preserved_blanked": 69
+      },
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 1029,
+        "new_valid": 61,
+        "merged_total": 1488,
+        "added": 0,
+        "updated": 40,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
       }
     ],
     "tohoku": [
       {
-        "month": "2026-09",
-        "status": "error",
-        "detail": "HTTPSConnectionPool(host='setsuden.nw.tohoku-epco.co.jp', port=443): Max retries exceeded with url: "
-      },
-      {
-        "month": "2026-10",
-        "status": "error",
-        "detail": "HTTPSConnectionPool(host='setsuden.nw.tohoku-epco.co.jp', port=443): Max retries exceeded with url: "
-      },
-      {
-        "month": "2026-11",
-        "status": "error",
-        "detail": "HTTPSConnectionPool(host='setsuden.nw.tohoku-epco.co.jp', port=443): Max retries exceeded with url: "
-      },
-      {
         "month": "2026-12",
-        "status": "error",
-        "detail": "HTTPSConnectionPool(host='setsuden.nw.tohoku-epco.co.jp', port=443): Max retries exceeded with url: "
+        "status": "updated",
+        "existing_valid": 829,
+        "new_valid": 1068,
+        "merged_total": 1104,
+        "added": 240,
+        "updated": 35,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
       }
     ],
-    "tepco": [],
-    "chubu": [
+    "tepco": [
       {
         "month": "2026-12",
         "status": "updated",
-        "existing_valid": 1028,
-        "new_valid": 1029,
-        "merged_total": 1029,
-        "added": 1,
+        "existing_valid": 1029,
+        "new_valid": 1069,
+        "merged_total": 1069,
+        "added": 40,
         "updated": 0,
         "preserved": 0,
         "preserved_dropped": 0,
         "preserved_blanked": 0
       }
     ],
-    "hokuriku": [],
-    "kepco": [],
-    "chugoku": [],
-    "shikoku": [],
-    "kyushu": [],
+    "chubu": [
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 1029,
+        "new_valid": 1068,
+        "merged_total": 1068,
+        "added": 39,
+        "updated": 21,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
+    "hokuriku": [
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 1029,
+        "new_valid": 1068,
+        "merged_total": 1488,
+        "added": 0,
+        "updated": 60,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
+    "kepco": [
+      {
+        "month": "2026-11",
+        "status": "updated",
+        "existing_valid": 1440,
+        "new_valid": 1440,
+        "merged_total": 1440,
+        "added": 0,
+        "updated": 1440,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      },
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 1029,
+        "new_valid": 1068,
+        "merged_total": 1068,
+        "added": 39,
+        "updated": 0,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
+    "chugoku": [
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 1029,
+        "new_valid": 1069,
+        "merged_total": 1069,
+        "added": 40,
+        "updated": 21,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
+    "shikoku": [
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 1029,
+        "new_valid": 1068,
+        "merged_total": 1068,
+        "added": 39,
+        "updated": 14,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
+    "kyushu": [
+      {
+        "month": "2026-12",
+        "status": "updated",
+        "existing_valid": 1029,
+        "new_valid": 1068,
+        "merged_total": 1068,
+        "added": 39,
+        "updated": 0,
+        "preserved": 0,
+        "preserved_dropped": 0,
+        "preserved_blanked": 0
+      }
+    ],
     "okinawa": [
       {
         "month": "",
@@ -85,56 +179,56 @@
     "hepco": {
       "name": "北海道電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-22 10:00",
-      "rows": 188036
+      "last_date": "2026-12-23 06:00",
+      "rows": 188076
     },
     "tohoku": {
       "name": "東北電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-18 06:00",
-      "rows": 187836
+      "last_date": "2026-12-23 05:30",
+      "rows": 188075
     },
     "tepco": {
       "name": "東京電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-22 10:00",
-      "rows": 188037
+      "last_date": "2026-12-23 06:00",
+      "rows": 188077
     },
     "chubu": {
       "name": "中部電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-22 10:00",
-      "rows": 188036
+      "last_date": "2026-12-23 05:30",
+      "rows": 188075
     },
     "hokuriku": {
       "name": "北陸電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-22 10:00",
-      "rows": 188036
+      "last_date": "2026-12-23 05:30",
+      "rows": 188075
     },
     "kepco": {
       "name": "関西電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-22 10:00",
-      "rows": 188036
+      "last_date": "2026-12-23 05:30",
+      "rows": 188075
     },
     "chugoku": {
       "name": "中国電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-22 10:00",
-      "rows": 188036
+      "last_date": "2026-12-23 06:00",
+      "rows": 188076
     },
     "shikoku": {
       "name": "四国電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-22 10:00",
-      "rows": 188036
+      "last_date": "2026-12-23 05:30",
+      "rows": 188075
     },
     "kyushu": {
       "name": "九州電力",
       "first_date": "2016-04-01",
-      "last_date": "2026-12-22 10:00",
-      "rows": 188036
+      "last_date": "2026-12-23 05:30",
+      "rows": 188075
     },
     "okinawa": {
       "name": "沖縄電力",
