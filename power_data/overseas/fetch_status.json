@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-23 06:41:25 JST",
-  "elapsed_sec": 70.5,
+  "updated_at_jst": "2026-12-24 06:45:05 JST",
+  "elapsed_sec": 196.5,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,7 +8,7 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 460,
+      "rows": 459,
       "errors": 0
     },
     "energy_charts": {
@@ -24,7 +24,7 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 521
+        "rows": 523
       },
       "fr": {
         "status": "ok",
@@ -54,7 +54,7 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 520
+        "rows": 521
       },
       "fr": {
         "status": "ok",
@@ -68,7 +68,7 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 520
+        "rows": 521
       },
       "ua": {
         "status": "ok",
@@ -223,8 +223,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-22 13:30",
-      "rows": 1708
+      "last_date": "2026-12-23 13:00",
+      "rows": 1755
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
@@ -263,48 +263,48 @@
       "group": "欧州 ENTSO-E",
       "resolution": "1h",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-22 19:00",
-      "rows": 861
+      "last_date": "2026-12-23 19:00",
+      "rows": 885
     },
     "de": {
       "name": "🇩🇪 ドイツ（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-22 19:00",
-      "rows": 1721
+      "last_date": "2026-12-23 20:00",
+      "rows": 1771
     },
     "fr": {
       "name": "🇫🇷 フランス（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-22 18:30",
-      "rows": 1720
+      "last_date": "2026-12-23 18:30",
+      "rows": 1768
     },
     "es": {
       "name": "🇪🇸 スペイン（ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-22 19:00",
-      "rows": 1721
+      "last_date": "2026-12-23 19:00",
+      "rows": 1769
     },
     "uk": {
       "name": "🇬🇧 イギリス（Energy-Charts）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-22 16:30",
-      "rows": 1714
+      "last_date": "2026-12-23 16:30",
+      "rows": 1762
     },
     "ua_cbpf": {
       "name": "🇺🇦 ウクライナ（ライブ越境潮流・ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-11-16",
-      "last_date": "2026-12-22 18:30",
-      "rows": 1722
+      "last_date": "2026-12-23 18:30",
+      "rows": 1770
     },
     "ua_monthly": {
       "name": "🇺🇦 ウクライナ（電源構成 2014〜2022・Ember月次）",
