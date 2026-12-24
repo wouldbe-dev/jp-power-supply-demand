@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-24 10:57:16 JST",
-  "elapsed_sec": 236.2,
+  "updated_at_jst": "2026-12-24 11:18:28 JST",
+  "elapsed_sec": 273.6,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,13 +8,13 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 468,
+      "rows": 469,
       "errors": 0
     },
     "energy_charts": {
       "eu": {
         "status": "error",
-        "detail": "HTTPSConnectionPool(host='api.energy-charts.info', port=443): Max retries exceeded with url: /public"
+        "detail": "HTTPSConnectionPool(host='api.energy-charts.info', port=443): Read timed out. (read timeout=45)"
       },
       "de": {
         "status": "error",
@@ -230,11 +230,17 @@
       "unchanged": 26,
       "rows": 36384
     },
+    "india_curtail": {
+      "status": "updated",
+      "rows": 658,
+      "added": 0,
+      "updated": 1
+    },
     "kpx": {
       "status": "ok",
       "new": 0,
-      "updated": 2,
-      "unchanged": 0,
+      "updated": 0,
+      "unchanged": 2,
       "rows": 480
     },
     "eia": {
@@ -258,8 +264,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-23 17:30",
-      "rows": 1764
+      "last_date": "2026-12-23 18:00",
+      "rows": 1765
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
