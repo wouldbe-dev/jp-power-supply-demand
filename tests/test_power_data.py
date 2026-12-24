@@ -161,6 +161,17 @@ class OutageTest(unittest.TestCase):
         self.assertEqual(res['hosoku']['status'], 'error')
 
 
+class EnergyChartsOutageTest(unittest.TestCase):
+    def test_dead_source_is_tried_once(self):
+        with mock.patch.object(ocore, '_energy_charts_down', False), \
+                mock.patch.object(ocore.time, 'sleep'), \
+                mock.patch.object(core, '_request_with_retry', side_effect=requests.ConnectionError('down')) as req:
+            power = ocore.fetch_energy_charts()
+            flows = ocore.fetch_energy_charts_cbpf()
+        self.assertEqual(req.call_count, 1)
+        self.assertEqual({r['status'] for r in [*power.values(), *flows.values()]}, {'error'})
+
+
 class IndiaScadaTest(unittest.TestCase):
     def make_day(self, date):
         t = pd.date_range(date, periods=96, freq='15min')

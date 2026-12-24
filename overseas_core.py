@@ -753,6 +753,16 @@ def _fetch_energy_charts_region(
     return out.resample(freq).mean().dropna(how='all')
 
 
+# Energy-Chartsが応答しないとき、残りの国でもタイムアウトを待ち続けて全体が止まるのを防ぐ
+_energy_charts_down = False
+
+
+def _mark_energy_charts_down(e: Exception) -> None:
+    global _energy_charts_down
+    if isinstance(e, (requests.ConnectionError, requests.Timeout)):
+        _energy_charts_down = True
+
+
 def fetch_energy_charts(days_back: int = 10, initial_days: int = 60, log_cb=None) -> dict:
     """ENTSO-E主要国（EU/DE/FR/ES/UK）をEnergy-Charts APIから取得して月別保存。"""
     def log(msg: str):
@@ -765,6 +775,10 @@ def fetch_energy_charts(days_back: int = 10, initial_days: int = 60, log_cb=None
     try:
         for region, cfg in OVERSEAS_REGIONS.items():
             if cfg['source'] != 'energy_charts':
+                continue
+            if _energy_charts_down:
+                log(f'[ENTSO-E:{region.upper()}] ⏭ 取得元が応答しないため省略')
+                results[region] = {'status': 'error', 'detail': '取得元が応答しないため省略'}
                 continue
             rdir = OVERSEAS_DIR / region
             has_existing = rdir.exists() and any(rdir.glob('*.csv'))
@@ -787,6 +801,7 @@ def fetch_energy_charts(days_back: int = 10, initial_days: int = 60, log_cb=None
             except Exception as e:
                 log(f'[ENTSO-E:{region.upper()}] ❌ {str(e)[:100]}')
                 results[region] = {'status': 'error', 'detail': str(e)[:100]}
+                _mark_energy_charts_down(e)
             # Energy-Chartsのレート制限に配慮して適度に待機
             time.sleep(2.0)
     finally:
@@ -807,6 +822,10 @@ def fetch_energy_charts_cbpf(days_back: int = 10, initial_days: int = 35, log_cb
     results = {}
     try:
         for cc in CBPF_COUNTRIES:
+            if _energy_charts_down:
+                log(f'[ENTSO-E潮流:{cc.upper()}] ⏭ 取得元が応答しないため省略')
+                results[cc] = {'status': 'error', 'detail': '取得元が応答しないため省略'}
+                continue
             rdir = OVERSEAS_DIR / 'cbpf' / cc
             has_existing = rdir.exists() and any(rdir.glob('*.csv'))
             lookback = days_back if has_existing else initial_days
@@ -838,6 +857,7 @@ def fetch_energy_charts_cbpf(days_back: int = 10, initial_days: int = 35, log_cb
             except Exception as e:
                 log(f'[ENTSO-E潮流:{cc.upper()}] ❌ {str(e)[:100]}')
                 results[cc] = {'status': 'error', 'detail': str(e)[:100]}
+                _mark_energy_charts_down(e)
             time.sleep(1.5)
     finally:
         sess.close()
