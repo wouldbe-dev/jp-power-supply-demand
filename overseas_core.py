@@ -1168,18 +1168,39 @@ def fetch_ember_yearly(log_cb=None) -> dict:
 # 4. 米国 EIA API v2（EIA_API_KEY 設定時に自動有効化）
 # ══════════════════════════════════════════════════════════
 
-class EiaKeyError(RuntimeError):
-    """APIキーが拒否された（再試行しても直らない）"""
+class EiaAccessError(RuntimeError):
+    """EIAに接続を拒否された（再試行しても直らない）"""
 
 
-def _eia_key_error(resp) -> EiaKeyError:
-    # キーの値を記録に残さないよう、エラーコードだけを使う
+def _eia_error_code(resp) -> str:
     try:
         code = str(resp.json()['error']['code'])
     except Exception:
-        code = ''
-    code = code if re.fullmatch(r'[A-Z_]{3,40}', code) else f'HTTP {resp.status_code}'
-    return EiaKeyError(f'EIAにAPIキーを拒否されました（{code}）。GitHub Secrets の EIA_API_KEY を確認してください')
+        return ''
+    return code if re.fullmatch(r'[A-Z_]{3,40}', code) else ''
+
+
+def _eia_access_error(resp, api_key: str, endpoint: str, sess: requests.Session) -> EiaAccessError:
+    """拒否の理由を、キーの問題か接続元の制限かに切り分ける。キーの値は記録に残さない。"""
+    code = _eia_error_code(resp)
+    if code.startswith('API_KEY'):
+        return EiaAccessError(f'EIAにAPIキーを拒否されました（{code}）。GitHub Secrets の EIA_API_KEY を確認してください')
+
+    text = re.sub(r'<(style|script)\b.*?</\1>|<[^>]+>', ' ', str(resp.text or ''), flags=re.S | re.I)
+    text = ' '.join(text.replace(api_key, '***').split())[:160]
+    said = f'HTTP {resp.status_code}' + (f' / EIAの応答: {text}' if text else '')
+    # キーなしで「キーがない」と返れば接続はできているので、キー側の問題と分かる
+    try:
+        probe = sess.get(endpoint, params={'length': 1}, timeout=30,
+                         headers={**core.DL_HEADERS, 'Accept': 'application/json'})
+        probe_code, probe_status = _eia_error_code(probe), probe.status_code
+    except requests.RequestException:
+        probe_code, probe_status = '', None
+    if probe_code == 'API_KEY_MISSING':
+        return EiaAccessError(f'EIAには接続できますが、登録中のAPIキーでは拒否されました（{said}）')
+    if probe_status in (401, 403):
+        return EiaAccessError(f'EIAがキーの有無に関係なく接続を拒否しています。接続元の制限の可能性があります（{said}）')
+    return EiaAccessError(f'EIAに拒否されました。原因は特定できていません（{said}）')
 
 
 def _fetch_eia_respondent(
@@ -1214,7 +1235,7 @@ def _fetch_eia_respondent(
                     resp = sess.get(endpoint, params=params, timeout=75,
                                     headers={**core.DL_HEADERS, 'Accept': 'application/json'})
                     if resp.status_code in (401, 403):
-                        raise _eia_key_error(resp)
+                        raise _eia_access_error(resp, api_key, endpoint, sess)
                     if resp.status_code in (429, 500, 502, 503, 504):
                         last_err = requests.HTTPError(f'HTTP {resp.status_code}', response=resp)
                         if attempt < 2:
@@ -1329,14 +1350,14 @@ def fetch_eia(api_key: str | None = None, days_back: int = 10, initial_days: int
     now = datetime.now(timezone.utc)
     sess = requests.Session()
     results = {}
-    key_error = None
+    access_error = None
     try:
         for region, cfg in OVERSEAS_REGIONS.items():
             if cfg['source'] != 'eia':
                 continue
             resp_code = cfg['respondent']
-            if key_error:
-                results[region] = {'status': 'error', 'detail': key_error}
+            if access_error:
+                results[region] = {'status': 'error', 'detail': access_error}
                 continue
             # 長く取得できなかった後も空白が残らないよう、保存済みの最終日（需要だけ欠けた場合も）から取り直す
             ranges = _catchup_ranges(load_overseas_region(region), now.date(), days_back, initial_days, watch_col='需要')
@@ -1361,10 +1382,10 @@ def fetch_eia(api_key: str | None = None, days_back: int = 10, initial_days: int
                 else:
                     log(f'[EIA:{resp_code}] ⚠ データなし')
                     results[region] = {'status': 'empty'}
-            except EiaKeyError as e:
-                key_error = str(e)
-                log(f'[EIA:{resp_code}] ❌ {key_error}')
-                results[region] = {'status': 'error', 'detail': key_error}
+            except EiaAccessError as e:
+                access_error = str(e)
+                log(f'[EIA:{resp_code}] ❌ {access_error}')
+                results[region] = {'status': 'error', 'detail': access_error}
             except Exception as e:
                 detail = str(e).replace(key, '***')[:100]
                 log(f'[EIA:{resp_code}] ❌ {detail}')

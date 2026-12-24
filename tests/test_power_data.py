@@ -246,6 +246,26 @@ class EiaTest(unittest.TestCase):
         self.assertIn('API_KEY_INVALID', res['us48']['detail'])
         self.assertNotIn('SECRETKEY', str(res))
 
+    def test_unexplained_403_is_diagnosed_without_key(self):
+        def reply(code=None, text=''):
+            r = mock.Mock(status_code=403, text=text)
+            r.json.side_effect = None if code else ValueError('not json')
+            r.json.return_value = {'error': {'code': code}}
+            return r
+        denied = '<style>a{}</style><h1>Forbidden</h1> key=SECRETKEY'
+        for probe, expected in ((reply('API_KEY_MISSING'), '登録中のAPIキーでは拒否'), (reply(text='x'), '接続元の制限'),
+                                (requests.Timeout('x'), '特定できていません')):
+            sess = mock.Mock()
+            sess.get.side_effect = [reply(text=denied), probe]
+            with mock.patch.object(ocore.requests, 'Session', return_value=sess), \
+                    mock.patch.object(ocore, 'load_overseas_region', return_value=None), mock.patch.object(ocore.time, 'sleep'):
+                res = ocore.fetch_eia(api_key='SECRETKEY')
+            self.assertEqual(sess.get.call_count, 2)
+            self.assertNotIn('api_key', sess.get.call_args.kwargs['params'])
+            self.assertIn(expected, res['ercot']['detail'])
+            self.assertIn('Forbidden key=***', res['us48']['detail'])
+            self.assertNotIn('SECRETKEY', str(res))
+
     def test_error_detail_hides_key(self):
         res, _ = self.run_eia(None, side_effect=requests.ConnectionError('url: ?api_key=SECRETKEY'))
         self.assertNotIn('SECRETKEY', str(res))
