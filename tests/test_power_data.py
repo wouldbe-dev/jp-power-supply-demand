@@ -252,19 +252,45 @@ class EiaTest(unittest.TestCase):
             r.json.side_effect = None if code else ValueError('not json')
             r.json.return_value = {'error': {'code': code}}
             return r
-        denied = '<style>a{}</style><h1>Forbidden</h1> key=SECRETKEY'
-        for probe, expected in ((reply('API_KEY_MISSING'), '登録中のAPIキーでは拒否'), (reply(text='x'), '接続元の制限'),
-                                (requests.Timeout('x'), '特定できていません')):
+        denied = '<style>a{}</style><h1>Access Denied</h1> key&#61;SECRETKEY'
+        for probe, expected in ((reply('API_KEY_MISSING'), '受け付けられました'), (reply(text='x'), '同じく拒否'),
+                                (requests.Timeout('x'), '確認できませんでした')):
             sess = mock.Mock()
             sess.get.side_effect = [reply(text=denied), probe]
             with mock.patch.object(ocore.requests, 'Session', return_value=sess), \
                     mock.patch.object(ocore, 'load_overseas_region', return_value=None), mock.patch.object(ocore.time, 'sleep'):
                 res = ocore.fetch_eia(api_key='SECRETKEY')
             self.assertEqual(sess.get.call_count, 2)
-            self.assertNotIn('api_key', sess.get.call_args.kwargs['params'])
+            first, second = sess.get.call_args_list
+            self.assertNotIn('params', second.kwargs)
+            self.assertEqual(first.kwargs['headers'], second.kwargs['headers'])
+            self.assertIn('入口で', res['us48']['detail'])
             self.assertIn(expected, res['ercot']['detail'])
-            self.assertIn('Forbidden key=***', res['us48']['detail'])
+            self.assertIn('Access Denied key=***', res['us48']['detail'])
             self.assertNotIn('SECRETKEY', str(res))
+
+    def fetch_one(self, respondent):
+        def get(url, params, headers, timeout):
+            q = json.loads(headers['X-Params'])
+            self.assertEqual(params, {'api_key': 'SECRETKEY'})
+            self.assertEqual(q['facets'], {'respondent': ['PJM']})
+            code = {'fueltype': 'SUN'} if 'fuel-type' in url else {'type': 'D'}
+            r = mock.Mock(status_code=200)
+            r.json.return_value = {'response': {'data': [{'period': q['start'], 'respondent': respondent, 'value': '5', **code}]}}
+            return r
+        sess = mock.Mock()
+        sess.get.side_effect = get
+        t = pd.Timestamp('2026-12-17', tz='UTC').to_pydatetime()
+        with mock.patch.object(ocore.time, 'sleep'):
+            return ocore._fetch_eia_respondent('PJM', 'SECRETKEY', t, t + pd.Timedelta(days=1), sess)
+
+    def test_conditions_are_sent_in_header(self):
+        df = self.fetch_one('PJM')
+        self.assertEqual((df['太陽光'].iloc[0], df['需要'].iloc[0]), (5, 5))
+
+    def test_unfiltered_response_is_not_saved(self):
+        with self.assertRaises(RuntimeError):
+            self.fetch_one('MISO')
 
     def test_error_detail_hides_key(self):
         res, _ = self.run_eia(None, side_effect=requests.ConnectionError('url: ?api_key=SECRETKEY'))

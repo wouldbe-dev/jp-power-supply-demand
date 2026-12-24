@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import calendar
+import html
 import io
 import json
 import os
@@ -1180,27 +1181,29 @@ def _eia_error_code(resp) -> str:
     return code if re.fullmatch(r'[A-Z_]{3,40}', code) else ''
 
 
-def _eia_access_error(resp, api_key: str, endpoint: str, sess: requests.Session) -> EiaAccessError:
-    """拒否の理由を、キーの問題か接続元の制限かに切り分ける。キーの値は記録に残さない。"""
+def _eia_access_error(resp, api_key: str, endpoint: str, sess: requests.Session, headers: dict) -> EiaAccessError:
+    """拒否の理由を、キーの問題かEIAの入口（防御機能）での拒否かに切り分ける。キーの値は記録に残さない。"""
     code = _eia_error_code(resp)
     if code.startswith('API_KEY'):
         return EiaAccessError(f'EIAにAPIキーを拒否されました（{code}）。GitHub Secrets の EIA_API_KEY を確認してください')
 
     text = re.sub(r'<(style|script)\b.*?</\1>|<[^>]+>', ' ', str(resp.text or ''), flags=re.S | re.I)
-    text = ' '.join(text.replace(api_key, '***').split())[:160]
+    text = ' '.join(html.unescape(text).replace(api_key, '***').split())[:160]
     said = f'HTTP {resp.status_code}' + (f' / EIAの応答: {text}' if text else '')
-    # キーなしで「キーがない」と返れば接続はできているので、キー側の問題と分かる
+    # 条件をそろえて比べるため、キーだけを外した同じ要求を1回送る
     try:
-        probe = sess.get(endpoint, params={'length': 1}, timeout=30,
-                         headers={**core.DL_HEADERS, 'Accept': 'application/json'})
+        probe = sess.get(endpoint, headers=headers, timeout=30)
         probe_code, probe_status = _eia_error_code(probe), probe.status_code
     except requests.RequestException:
         probe_code, probe_status = '', None
     if probe_code == 'API_KEY_MISSING':
-        return EiaAccessError(f'EIAには接続できますが、登録中のAPIキーでは拒否されました（{said}）')
-    if probe_status in (401, 403):
-        return EiaAccessError(f'EIAがキーの有無に関係なく接続を拒否しています。接続元の制限の可能性があります（{said}）')
-    return EiaAccessError(f'EIAに拒否されました。原因は特定できていません（{said}）')
+        note = 'キーを外した同じ要求は受け付けられました'
+    elif probe_status in (401, 403):
+        note = 'キーを外しても同じく拒否されました'
+    else:
+        note = 'キーを外した場合の結果は確認できませんでした'
+    where = 'EIAの入口で接続を拒否されました' if 'access denied' in text.lower() else 'EIAに拒否されました'
+    return EiaAccessError(f'{where}。{note}（{said}）')
 
 
 def _fetch_eia_respondent(
@@ -1216,26 +1219,27 @@ def _fetch_eia_respondent(
         s_str = w_start.strftime('%Y-%m-%dT%H')
         e_str = w_end.strftime('%Y-%m-%dT%H')
         while True:
-            params = {
-                'api_key': api_key,
-                'frequency': 'hourly',
-                'data[0]': 'value',
-                'facets[respondent][]': respondent,
-                'start': s_str,
-                'end': e_str,
-                'sort[0][column]': 'period',
-                'sort[0][direction]': 'asc',
-                'offset': offset,
-                'length': 5000,
+            # 検索条件は EIA API v2 の X-Params ヘッダーで送り、プログラムとして接続する（ブラウザーを名乗らない）
+            headers = {
+                'Accept': 'application/json',
+                'X-Params': json.dumps({
+                    'frequency': 'hourly',
+                    'data': ['value'],
+                    'facets': {'respondent': [respondent]},
+                    'start': s_str,
+                    'end': e_str,
+                    'sort': [{'column': 'period', 'direction': 'asc'}],
+                    'offset': offset,
+                    'length': 5000,
+                }),
             }
             last_err = None
             resp = None
             for attempt in range(3):
                 try:
-                    resp = sess.get(endpoint, params=params, timeout=75,
-                                    headers={**core.DL_HEADERS, 'Accept': 'application/json'})
+                    resp = sess.get(endpoint, params={'api_key': api_key}, headers=headers, timeout=75)
                     if resp.status_code in (401, 403):
-                        raise _eia_access_error(resp, api_key, endpoint, sess)
+                        raise _eia_access_error(resp, api_key, endpoint, sess, headers)
                     if resp.status_code in (429, 500, 502, 503, 504):
                         last_err = requests.HTTPError(f'HTTP {resp.status_code}', response=resp)
                         if attempt < 2:
@@ -1254,6 +1258,9 @@ def _fetch_eia_respondent(
             chunk = resp.json().get('response', {}).get('data', [])
             if not chunk:
                 break
+            # 検索条件が効かず別の地域や期間が混ざったデータは保存しない
+            if any(r.get('respondent') != respondent or not s_str <= str(r.get('period')) <= e_str for r in chunk):
+                raise RuntimeError('EIAの応答に指定外の地域または期間が含まれています')
             rows.extend(chunk)
             if len(chunk) < 5000:
                 break
@@ -1285,6 +1292,8 @@ def _fetch_eia_respondent(
     reg_rows = []
     try:
         reg_rows = _chunked_get('https://api.eia.gov/v2/electricity/rto/region-data/data/', step_days=15)
+    except EiaAccessError:
+        raise
     except Exception:
         pass
 
