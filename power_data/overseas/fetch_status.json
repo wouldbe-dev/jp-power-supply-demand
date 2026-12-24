@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-24 14:38:40 JST",
-  "elapsed_sec": 233.8,
+  "updated_at_jst": "2026-12-24 14:47:16 JST",
+  "elapsed_sec": 107.1,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,7 +8,7 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 475,
+      "rows": 476,
       "errors": 0
     },
     "energy_charts": {
@@ -245,16 +245,25 @@
     },
     "eia": {
       "us48": {
-        "status": "error",
-        "detail": "EIAには接続できますが、登録中のAPIキーでは拒否されました（HTTP 403 / EIAの応答: Access Denied Access Denied You don't have permission to access \"http&#58;&#47;&#47;api&#45;a&#46;eia&#46;gov&#47;v2&#47;electricity&#47;rto&#47;fuel&#45;type&#）"
+        "status": "ok",
+        "new": 0,
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 221
       },
       "pjm": {
-        "status": "error",
-        "detail": "EIAには接続できますが、登録中のAPIキーでは拒否されました（HTTP 403 / EIAの応答: Access Denied Access Denied You don't have permission to access \"http&#58;&#47;&#47;api&#45;a&#46;eia&#46;gov&#47;v2&#47;electricity&#47;rto&#47;fuel&#45;type&#）"
+        "status": "ok",
+        "new": 0,
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 221
       },
       "ercot": {
-        "status": "error",
-        "detail": "EIAには接続できますが、登録中のAPIキーでは拒否されました（HTTP 403 / EIAの応答: Access Denied Access Denied You don't have permission to access \"http&#58;&#47;&#47;api&#45;a&#46;eia&#46;gov&#47;v2&#47;electricity&#47;rto&#47;fuel&#45;type&#）"
+        "status": "ok",
+        "new": 0,
+        "updated": 1,
+        "unchanged": 0,
+        "rows": 222
       }
     }
   },
@@ -264,32 +273,32 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-23 21:00",
-      "rows": 1771
+      "last_date": "2026-12-23 21:30",
+      "rows": 1772
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-17 04:00",
-      "rows": 839
+      "last_date": "2026-12-23 04:00",
+      "rows": 983
     },
     "pjm": {
       "name": "🇺🇸 PJM（米国東部・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-17 04:00",
-      "rows": 839
+      "last_date": "2026-12-23 04:00",
+      "rows": 983
     },
     "ercot": {
       "name": "🇺🇸 ERCOT（テキサス・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-17 05:00",
-      "rows": 840
+      "last_date": "2026-12-23 05:00",
+      "rows": 984
     },
     "us_monthly": {
       "name": "🇺🇸 米国全体（月次・Ember）",
