@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-24 12:35:43 JST",
-  "elapsed_sec": 113.9,
+  "updated_at_jst": "2026-12-24 14:38:40 JST",
+  "elapsed_sec": 233.8,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,47 +8,47 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 471,
+      "rows": 475,
       "errors": 0
     },
     "energy_charts": {
       "eu": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=e"
+        "detail": "HTTPSConnectionPool(host='api.energy-charts.info', port=443): Read timed out. (read timeout=45)"
       },
       "de": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=d"
+        "detail": "取得元が応答しないため省略"
       },
       "fr": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=f"
+        "detail": "取得元が応答しないため省略"
       },
       "es": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=e"
+        "detail": "取得元が応答しないため省略"
       },
       "uk": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=u"
+        "detail": "取得元が応答しないため省略"
       }
     },
     "energy_charts_cbpf": {
       "de": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=de&start="
+        "detail": "取得元が応答しないため省略"
       },
       "fr": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=fr&start="
+        "detail": "取得元が応答しないため省略"
       },
       "es": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=es&start="
+        "detail": "取得元が応答しないため省略"
       },
       "ua": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=ua&start="
+        "detail": "取得元が応答しないため省略"
       }
     },
     "ember": {
@@ -246,15 +246,15 @@
     "eia": {
       "us48": {
         "status": "error",
-        "detail": "EIAにAPIキーを拒否されました（HTTP 403）。GitHub Secrets の EIA_API_KEY を確認してください"
+        "detail": "EIAには接続できますが、登録中のAPIキーでは拒否されました（HTTP 403 / EIAの応答: Access Denied Access Denied You don't have permission to access \"http&#58;&#47;&#47;api&#45;a&#46;eia&#46;gov&#47;v2&#47;electricity&#47;rto&#47;fuel&#45;type&#）"
       },
       "pjm": {
         "status": "error",
-        "detail": "EIAにAPIキーを拒否されました（HTTP 403）。GitHub Secrets の EIA_API_KEY を確認してください"
+        "detail": "EIAには接続できますが、登録中のAPIキーでは拒否されました（HTTP 403 / EIAの応答: Access Denied Access Denied You don't have permission to access \"http&#58;&#47;&#47;api&#45;a&#46;eia&#46;gov&#47;v2&#47;electricity&#47;rto&#47;fuel&#45;type&#）"
       },
       "ercot": {
         "status": "error",
-        "detail": "EIAにAPIキーを拒否されました（HTTP 403）。GitHub Secrets の EIA_API_KEY を確認してください"
+        "detail": "EIAには接続できますが、登録中のAPIキーでは拒否されました（HTTP 403 / EIAの応答: Access Denied Access Denied You don't have permission to access \"http&#58;&#47;&#47;api&#45;a&#46;eia&#46;gov&#47;v2&#47;electricity&#47;rto&#47;fuel&#45;type&#）"
       }
     }
   },
@@ -264,8 +264,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-23 19:00",
-      "rows": 1767
+      "last_date": "2026-12-23 21:00",
+      "rows": 1771
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
