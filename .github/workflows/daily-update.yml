@@ -81,7 +81,7 @@ jobs:
           # GitHub Actionsでは除外し、ローカルの sync_okinawa.bat から手動同期する。
           python update_data.py --retry-pass --recent-months "$RECENT" --exclude-areas okinawa $FORCE_FLAG
 
-      - name: Fetch overseas grid data (CAISO, ENTSO-E, Africa/Ember, optional EIA)
+      - name: Fetch overseas grid data (CAISO, ENTSO-E, India, Africa/Ember, optional EIA)
         if: ${{ inputs.skip_download != true }}
         env:
           PYTHONUTF8: '1'

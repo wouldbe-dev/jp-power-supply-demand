@@ -998,7 +998,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
         </thead>
         <tbody id="status-tbody"></tbody>
       </table>
-      <h3 style="margin:22px 0 8px;font-size:15px;color:#00d4ff">🌍 海外グリッド（CAISO・ENTSO-E・アフリカ・米国）</h3>
+      <h3 style="margin:22px 0 8px;font-size:15px;color:#00d4ff">🌍 海外グリッド（CAISO・ENTSO-E・インド・アフリカ・米国）</h3>
       <table>
         <thead>
           <tr>

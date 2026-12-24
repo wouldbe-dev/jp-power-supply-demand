@@ -79,3 +79,7 @@ git push -u origin main
   ```powershell
   python -m unittest discover -s tests -v
   ```
+
+## インドのデータの出典とライセンス
+
+`power_data/overseas/in/` は、NLDC / Grid-India の日報（15分値）を収集・公開している [Grid-Sentinel](https://github.com/HalcyonVector/Grid-Sentinel) のデータを、30分平均への変換と計測欠落の除外を行って保存したものです。元データと同じ [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) で提供します。

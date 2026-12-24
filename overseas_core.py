@@ -13,6 +13,9 @@
      - 米国全体（月次フォールバック: EIAキー未設定でも全米の長期推移を表示可能）
   4. 米国 EIA API v2（環境変数 EIA_API_KEY 設定時に自動有効化・1時間値）
      - 全米(US48), PJM, ERCOT
+  5. インド Grid-India 日報の15分値（APIキー不要・15分→30分値・2024-11〜）
+     - 公式サイトは海外からの接続を拒否するため、日報を毎日収集・公開している
+       Grid-Sentinel データセット（CC BY-SA 4.0）を利用する
 """
 
 from __future__ import annotations
@@ -167,6 +170,26 @@ OVERSEAS_REGIONS = {
         'tz_label': '月次平均',
         'price_unit': None,
         'note': '戦前〜2022年9月までの月次電源構成（原子力約55%＋火力＋水力＋再エネ）',
+    },
+    # ── アジア ──
+    'in': {
+        'name': '🇮🇳 インド（全国・30分値）',
+        'group': 'アジア',
+        'source': 'india_scada',
+        'resolution': '30min',
+        'tz_label': 'IST（インド標準時 UTC+5:30）',
+        'price_unit': None,
+        'note': 'Grid-India日報の15分値を30分平均化。揚水は蓄電池を含む（2026-05〜）。計測が欠落した時間帯の発電は空欄。出典: NLDC/Grid-India、Grid-Sentinel（CC BY-SA 4.0、加工あり）',
+    },
+    'in_monthly': {
+        'name': '🇮🇳 インド（月次・Ember）',
+        'group': 'アジア',
+        'source': 'ember',
+        'ember_area': 'India',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'Ember月次発電量(TWh)を月次平均MWに換算（2019年〜）',
     },
     # ── アフリカ (Ember 月次: 主要6か国) ──
     'af_za': {
@@ -1169,3 +1192,80 @@ def fetch_eia(api_key: str | None = None, days_back: int = 10, initial_days: int
     finally:
         sess.close()
     return results
+
+
+# ══════════════════════════════════════════════════════════
+# 5. インド Grid-India 日報15分値（Grid-Sentinel 公開CSV・APIキー不要）
+# ══════════════════════════════════════════════════════════
+
+INDIA_SCADA_URL = 'https://raw.githubusercontent.com/HalcyonVector/Grid-Sentinel/main/Dataset/study2_scada.csv'
+INDIA_GEN_COLS = ['nuclear_mw', 'wind_mw', 'solar_mw', 'hydro_mw', 'gas_mw', 'thermal_mw', 'others_mw']
+# 発電合計＋国際連系−需要 は通常 +2,700MW 前後。ここから大きく外れる時刻は計測の欠落とみなす
+INDIA_BALANCE_CENTER_MW = 2700
+INDIA_BALANCE_TOLERANCE_MW = 10000
+# 1日96コマのうち、これ未満しか揃わない日は日平均が偏るため空欄にする
+INDIA_MIN_SLOTS_PER_DAY = 88
+
+
+def parse_india_scada(raw: pd.DataFrame) -> pd.DataFrame:
+    """Grid-India 15分値を、計測欠落を除いた統一スキーマの30分値（インド標準時）にする。"""
+    required = ['date', 'time', 'demand_met_mw', 'net_trans_exchange_mw', *INDIA_GEN_COLS]
+    missing = [c for c in required if c not in raw.columns]
+    if missing:
+        raise ValueError(f'インドCSVの列が見つかりません: {missing}')
+
+    idx = pd.to_datetime(raw['date'].astype(str) + ' ' + raw['time'].astype(str), format='%Y-%m-%d %H:%M', errors='coerce')
+    d = raw.drop(columns=['date', 'time']).apply(pd.to_numeric, errors='coerce')
+    d.index = pd.DatetimeIndex(idx)
+    d = d[d.index.notna()].sort_index()
+    d = d[~d.index.duplicated(keep='last')]
+
+    # 揚水・蓄電池の列は2026年5〜6月に追加されたもので、それ以前は空欄
+    nan_col = pd.Series(np.nan, index=d.index)
+    discharge = d.get('storage_gen_mw', nan_col)
+    charge = d.get('storage_demand_mw', nan_col)
+
+    out = pd.DataFrame(index=d.index)
+    out['需要'] = d['demand_met_mw'].where(d['demand_met_mw'] > 0)
+    out['火力'] = d['thermal_mw'] + d['gas_mw']
+    out['原子力'] = d['nuclear_mw']
+    out['水力'] = d['hydro_mw'].clip(lower=0)
+    out['太陽光'] = d['solar_mw'].clip(lower=0)
+    out['風力'] = d['wind_mw'].clip(lower=0)
+    out['揚水発電'] = discharge.clip(lower=0)
+    out['揚水動力'] = -charge.clip(lower=0)
+    out['連系線移入'] = d['net_trans_exchange_mw'].clip(lower=0)
+    out['連系線移出'] = d['net_trans_exchange_mw'].clip(upper=0)
+    out['その他'] = d['others_mw'].clip(lower=0)
+
+    supply = d[INDIA_GEN_COLS].sum(axis=1, min_count=len(INDIA_GEN_COLS)) + discharge.fillna(0)
+    balance = supply + d['net_trans_exchange_mw'] - d['demand_met_mw']
+    gen_ok = (balance - INDIA_BALANCE_CENTER_MW).abs() <= INDIA_BALANCE_TOLERANCE_MW
+    day = d.index.normalize()
+    gen_ok &= gen_ok.groupby(day).transform('sum') >= INDIA_MIN_SLOTS_PER_DAY
+    dem_ok = out['需要'].notna().groupby(day).transform('sum') >= INDIA_MIN_SLOTS_PER_DAY
+
+    out.loc[~gen_ok, [c for c in out.columns if c != '需要']] = np.nan
+    out.loc[~dem_ok, '需要'] = np.nan
+    return out.resample('30min').mean().dropna(how='all')
+
+
+def fetch_india(log_cb=None) -> dict:
+    """インド全国の15分値CSV（全期間）を取得し、30分値で月別保存する。"""
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    try:
+        r = core._request_with_retry('GET', INDIA_SCADA_URL, headers=core.DL_HEADERS, timeout=120, max_retries=3)
+        df = parse_india_scada(pd.read_csv(io.BytesIO(r.content), low_memory=False))
+    except Exception as e:
+        log(f'[インド] ❌ 取得失敗: {str(e)[:100]}')
+        return {'status': 'error', 'detail': str(e)[:100]}
+    if df.empty:
+        log('[インド] ⚠ 取得データなし')
+        return {'status': 'error', 'detail': 'empty'}
+
+    res = _save_monthly_partitioned('in', df)
+    log(f'[インド] ✅ 保存完了 (新規{res["new"]}月 更新{res["updated"]}月 変更なし{res["unchanged"]}月 / {len(df)}行 / 最新 {df.index.max():%Y-%m-%d %H:%M})')
+    return {'status': 'ok', **res, 'rows': int(len(df))}

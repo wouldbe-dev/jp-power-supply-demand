@@ -18,6 +18,7 @@ import pandas as pd
 import requests
 
 import jp_stats_core as jcore
+import overseas_core as ocore
 import power_core as core
 
 FIRST = pd.Timestamp('2016-04-01')
@@ -158,6 +159,41 @@ class OutageTest(unittest.TestCase):
             self.assertTrue((Path(tmp) / 'fetch_status.json').exists())
         self.assertEqual(res['stte']['status'], 'error')
         self.assertEqual(res['hosoku']['status'], 'error')
+
+
+class IndiaScadaTest(unittest.TestCase):
+    def make_day(self, date):
+        t = pd.date_range(date, periods=96, freq='15min')
+        return pd.DataFrame({
+            'date': t.strftime('%Y-%m-%d'), 'time': t.strftime('%H:%M'),
+            'demand_met_mw': 200000, 'nuclear_mw': 6000, 'wind_mw': 10000, 'solar_mw': 20000,
+            'hydro_mw': 15000, 'gas_mw': 2000, 'thermal_mw': 146700, 'others_mw': 2000,
+            'net_trans_exchange_mw': -1000, 'storage_demand_mw': 500, 'storage_gen_mw': 2000,
+        })
+
+    def test_units_signs_and_columns(self):
+        out = ocore.parse_india_scada(self.make_day('2026-12-01'))
+        self.assertEqual(len(out), 48)
+        row = out.iloc[0]
+        self.assertEqual(row['火力'], 148700)
+        self.assertEqual((row['揚水発電'], row['揚水動力']), (2000, -500))
+        self.assertEqual((row['連系線移入'], row['連系線移出']), (0, -1000))
+
+    def test_telemetry_dropout_is_blank(self):
+        raw = self.make_day('2026-12-01')
+        raw.loc[40:41, 'thermal_mw'] = 80000  # 10:00〜10:15 の欠落
+        raw.loc[50, 'thermal_mw'] = 80000     # 12:30 だけの欠落は 12:45 の値を使う
+        out = ocore.parse_india_scada(raw)
+        self.assertTrue(pd.isna(out.loc['2026-12-01 10:00', '火力']))
+        self.assertEqual(out.loc['2026-12-01 10:00', '需要'], 200000)
+        self.assertEqual(out.loc['2026-12-01 12:30', '火力'], 148700)
+
+    def test_mostly_broken_day_has_no_generation(self):
+        raw = self.make_day('2026-12-01')
+        raw.loc[30:, 'hydro_mw'] = 0
+        out = ocore.parse_india_scada(raw)
+        self.assertTrue(out['太陽光'].isna().all())
+        self.assertTrue(out['需要'].notna().all())
 
 
 if __name__ == '__main__':
