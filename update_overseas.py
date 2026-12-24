@@ -1,7 +1,7 @@
 """
 海外電力需給データ 日次自動取得スクリプト
 ========================================
-CAISO・ENTSO-E（Energy-Charts）・アフリカ/米国/インド月次（Ember）・インド30分値・米国EIA（キー設定時）を
+CAISO・ENTSO-E（Energy-Charts）・アフリカ/米国/アジア月次（Ember）・インド/韓国30分値・米国EIA（キー設定時）を
 データ消失保護マージ付きで power_data/overseas/ へ保存し、
 power_data/overseas/fetch_status.json を更新する。
 
@@ -73,6 +73,7 @@ def main():
     ap.add_argument('--skip-ember', action='store_true')
     ap.add_argument('--skip-eia', action='store_true')
     ap.add_argument('--skip-india', action='store_true')
+    ap.add_argument('--skip-kpx', action='store_true')
     args = ap.parse_args()
 
     started = core.now_jst()
@@ -90,6 +91,8 @@ def main():
         results['ember_yearly'] = ocore.fetch_ember_yearly(log_cb=log)
     if not args.skip_india:
         results['india'] = ocore.fetch_india(log_cb=log)
+    if not args.skip_kpx:
+        results['kpx'] = ocore.fetch_kpx(days_back=args.days, log_cb=log)
     if not args.skip_eia:
         results['eia'] = ocore.fetch_eia(days_back=args.days, initial_days=args.initial_days, log_cb=log)
 

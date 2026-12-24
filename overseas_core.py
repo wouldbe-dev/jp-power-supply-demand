@@ -16,6 +16,8 @@
   5. インド Grid-India 日報の15分値（APIキー不要・15分→30分値・2024-11〜）
      - 公式サイトは海外からの接続を拒否するため、日報を毎日収集・公開している
        Grid-Sentinel データセット（CC BY-SA 4.0）を利用する
+  6. 韓国 KPX（韓国電力取引所）発電源別5分値（APIキー不要・5分→30分値）
+  ※ 中国・台湾・フィリピン・タイ・マレーシアは Ember 月次、インドネシアは Ember 年次
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import calendar
 import io
 import json
 import os
+import re
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -186,10 +189,92 @@ OVERSEAS_REGIONS = {
         'group': 'アジア',
         'source': 'ember',
         'ember_area': 'India',
+        'other_renewables_col': 'その他',
         'resolution': 'monthly',
         'tz_label': '月次平均',
         'price_unit': None,
         'note': 'Ember月次発電量(TWh)を月次平均MWに換算（2019年〜）',
+    },
+    'kr': {
+        'name': '🇰🇷 韓国（全国・30分値）',
+        'group': 'アジア',
+        'source': 'kpx',
+        'resolution': '30min',
+        'tz_label': 'KST（韓国標準時 UTC+9）',
+        'price_unit': None,
+        'note': '韓国電力取引所(KPX)の5分値を30分平均化。需要は公表値ではなく、発電合計から揚水・蓄電池の充電を引いた推計。太陽光は市場外（PPA・自家消費）のKPX推定値を含む。その他は燃料電池・バイオ等',
+    },
+    'kr_monthly': {
+        'name': '🇰🇷 韓国（月次・Ember）',
+        'group': 'アジア',
+        'source': 'ember',
+        'ember_area': 'South Korea',
+        'other_renewables_col': 'その他',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'Ember月次発電量(TWh)を月次平均MWに換算（2019年〜）',
+    },
+    'cn_monthly': {
+        'name': '🇨🇳 中国（月次・Ember）',
+        'group': 'アジア',
+        'source': 'ember',
+        'ember_area': 'China',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'Ember月次発電量(TWh)を月次平均MWに換算（2016年〜）',
+    },
+    'tw_monthly': {
+        'name': '🇹🇼 台湾（月次・Ember）',
+        'group': 'アジア',
+        'source': 'ember',
+        'ember_area': 'Taiwan (China)',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'Ember月次発電量(TWh)を月次平均MWに換算（2000年〜）',
+    },
+    'ph_monthly': {
+        'name': '🇵🇭 フィリピン（月次・Ember）',
+        'group': 'アジア',
+        'source': 'ember',
+        'ember_area': 'The Philippines',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'Ember月次発電量(TWh)を月次平均MWに換算（2017年〜・地熱を含む）',
+    },
+    'th_monthly': {
+        'name': '🇹🇭 タイ（月次・Ember）',
+        'group': 'アジア',
+        'source': 'ember',
+        'ember_area': 'Thailand',
+        'other_renewables_col': 'その他',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'Ember月次発電量(TWh)を月次平均MWに換算（2019年〜・隣国からの輸入が多い）',
+    },
+    'my_monthly': {
+        'name': '🇲🇾 マレーシア（月次・Ember）',
+        'group': 'アジア',
+        'source': 'ember',
+        'ember_area': 'Malaysia',
+        'resolution': 'monthly',
+        'tz_label': '月次平均',
+        'price_unit': None,
+        'note': 'Ember月次発電量(TWh)を月次平均MWに換算（2018年〜）',
+    },
+    'id_yearly': {
+        'name': '🇮🇩 インドネシア（年次・Ember）',
+        'group': 'アジア',
+        'source': 'ember_yearly',
+        'ember_area': 'Indonesia',
+        'resolution': 'yearly',
+        'tz_label': '年次平均',
+        'price_unit': None,
+        'note': 'Emberに月次データがないため年次のみ（2000年〜・地熱を含む）',
     },
     # ── アフリカ (Ember 月次: 主要6か国) ──
     'af_za': {
@@ -941,7 +1026,7 @@ def fetch_ember_monthly(log_cb=None) -> dict:
             out['バイオマス'] = mw['Bioenergy']
         if 'Other renewables' in mw.columns:
             # ケニア等では地熱が Other renewables に分類される
-            out['地熱'] = mw['Other renewables']
+            out[OVERSEAS_REGIONS[region].get('other_renewables_col', '地熱')] = mw['Other renewables']
         if 'Net imports' in mw.columns:
             ni = mw['Net imports']
             out['連系線移入'] = ni.clip(lower=0)
@@ -1025,7 +1110,7 @@ def fetch_ember_yearly(log_cb=None) -> dict:
         if 'Bioenergy' in mw.columns:
             out['バイオマス'] = mw['Bioenergy']
         if 'Other renewables' in mw.columns:
-            out['地熱'] = mw['Other renewables']
+            out[OVERSEAS_REGIONS[region].get('other_renewables_col', '地熱')] = mw['Other renewables']
         if 'Net imports' in mw.columns:
             ni = mw['Net imports']
             out['連系線移入'] = ni.clip(lower=0)
@@ -1289,3 +1374,87 @@ def fetch_india(log_cb=None) -> dict:
     res = _save_monthly_partitioned('in', df)
     log(f'[インド] ✅ 保存完了 (新規{res["new"]}月 更新{res["updated"]}月 変更なし{res["unchanged"]}月 / {len(df)}行 / 最新 {df.index.max():%Y-%m-%d %H:%M})')
     return {'status': 'ok', **res, 'rows': int(len(df))}
+
+
+# ══════════════════════════════════════════════════════════
+# 6. 韓国 KPX 発電源別5分値（APIキー不要）
+# ══════════════════════════════════════════════════════════
+
+KPX_URL = 'https://new.kpx.or.kr/powerSource.es?mid=a10606030000&device=chart'
+KPX_FIRST_DATE = date(2024, 12, 1)
+KPX_CHUNK_DAYS = 7
+
+
+def parse_kpx(html: str) -> pd.DataFrame:
+    """KPX「発電源別実時間需給現況」ページの5分値を統一スキーマの30分値（韓国時間）にする。"""
+    m = re.search(r'var ictArr = (\[\{.+?\}\]);', html)
+    if not m:
+        raise ValueError('KPXページに発電データが見つかりません')
+    raw = pd.DataFrame(json.loads(m.group(1)))
+    idx = pd.to_datetime(raw['regDate'], format='%Y-%m-%d %H:%M', errors='coerce')
+    d = raw.drop(columns=['regDate']).apply(pd.to_numeric, errors='coerce')
+    d.index = pd.DatetimeIndex(idx)
+    d = d[d.index.notna()].sort_index()
+    d = d[~d.index.duplicated(keep='last')]
+    # 原子力0は計測の欠落（未到来の時刻を含む）
+    d = d[(d['nuclearPower'] > 0) & (d['coal'] > 0) & (d['gas'] > 0)]
+
+    out = pd.DataFrame(index=d.index)
+    out['火力'] = d['coal'] + d['localCoal'] + d['gas'] + d['oil']
+    out['原子力'] = d['nuclearPower']
+    out['水力'] = d['waterPower'].clip(lower=0)
+    out['太陽光'] = (d['sunlight'] + d['ppa'] + d['btm']).clip(lower=0)
+    out['風力'] = d['windPower'].clip(lower=0)
+    out['揚水発電'] = d['raisingWater'].clip(lower=0)
+    out['揚水動力'] = d['raisingWater'].clip(upper=0)
+    out['蓄電池放電'] = d['essMw'].clip(lower=0)
+    out['蓄電池充電'] = d['essMw'].clip(upper=0)
+    # KPXの「新再生」は 新エネ＋その他再エネ＋ESS の合計なので、ESSを除く
+    out['その他'] = (d['newRenewable'] - d['essMw']).clip(lower=0)
+    out.insert(0, '需要', out.sum(axis=1, min_count=len(out.columns)))
+    return out.resample('30min').mean().dropna(how='all')
+
+
+def fetch_kpx(days_back: int = 10, log_cb=None) -> dict:
+    """韓国の5分値を取得して30分値で月別保存する。初回は KPX_FIRST_DATE から全期間を取得する。"""
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    rdir = OVERSEAS_DIR / 'kr'
+    # 途中で止まった場合や長く空いた場合も、保存済みの最終日から続きを取る
+    saved = load_overseas_region('kr')
+    yesterday = (datetime.now(timezone.utc) + timedelta(hours=9)).date() - timedelta(days=1)
+    start = KPX_FIRST_DATE
+    if saved is not None and not saved.empty:
+        start = max(start, min(yesterday, saved.index.max().date()) - timedelta(days=days_back - 1))
+
+    sess = requests.Session()
+    sess.headers.update(core.DL_HEADERS)
+    totals = {'new': 0, 'updated': 0, 'unchanged': 0}
+    rows = 0
+    try:
+        core._request_with_retry('GET', KPX_URL, timeout=30, max_retries=2, session=sess)
+        while start <= yesterday:
+            end = min(start + timedelta(days=KPX_CHUNK_DAYS - 1), yesterday)
+            r = core._request_with_retry(
+                'POST', KPX_URL, timeout=60, max_retries=2, session=sess,
+                data={
+                    'mid': 'a10606030000', 'device': 'chart',
+                    'view_sdate': f'{start:%Y-%m-%d}', 'view_edate': f'{end:%Y-%m-%d}',
+                    '_csrf': sess.cookies.get('XSRF-TOKEN'),
+                },
+            )
+            df = parse_kpx(r.text)
+            if not df.empty:
+                res = _save_monthly_partitioned('kr', df, subdir=rdir)
+                for k in totals:
+                    totals[k] += res[k]
+                rows += len(df)
+            start = end + timedelta(days=1)
+            time.sleep(1.0)
+    except Exception as e:
+        log(f'[韓国] ❌ 取得失敗（{rows}行まで保存）: {str(e)[:100]}')
+        return {'status': 'error', 'detail': str(e)[:100], **totals, 'rows': rows}
+    log(f'[韓国] ✅ 保存完了 ({rows}行 / {yesterday} まで)')
+    return {'status': 'ok', **totals, 'rows': rows}

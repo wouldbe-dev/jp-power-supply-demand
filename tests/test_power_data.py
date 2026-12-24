@@ -4,6 +4,7 @@
     python -m unittest discover -s tests -v
 """
 
+import json
 import re
 import sys
 import tempfile
@@ -205,6 +206,23 @@ class IndiaScadaTest(unittest.TestCase):
         out = ocore.parse_india_scada(raw)
         self.assertTrue(out['太陽光'].isna().all())
         self.assertTrue(out['需要'].notna().all())
+
+
+class KpxTest(unittest.TestCase):
+    def test_columns_and_estimated_demand(self):
+        row = {
+            'coal': '25000', 'localCoal': '300', 'gas': '20000', 'oil': '200', 'nuclearPower': '20000',
+            'waterPower': '100', 'windPower': '500', 'sunlight': '4000', 'ppa': '7000', 'btm': '2000',
+            'raisingWater': '-2000', 'essMw': '-700', 'newRenewable': '3300',
+        }
+        rows = [{**row, 'regDate': f'2026-12-22 12:{m:02d}'} for m in range(0, 30, 5)]
+        rows.append({**row, 'regDate': '2026-12-22 12:30', 'nuclearPower': '0'})  # 計測の欠落
+        out = ocore.parse_kpx('var ictArr = ' + json.dumps(rows) + ';')
+        self.assertEqual(len(out), 1)
+        got = out.iloc[0]
+        self.assertEqual((got['火力'], got['太陽光'], got['その他']), (45500, 13000, 4000))
+        self.assertEqual((got['揚水動力'], got['蓄電池充電'], got['揚水発電']), (-2000, -700, 0))
+        self.assertEqual(got['需要'], 45500 + 20000 + 100 + 13000 + 500 + 4000 - 2700)
 
 
 if __name__ == '__main__':
