@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-24 14:47:16 JST",
-  "elapsed_sec": 107.1,
+  "updated_at_jst": "2026-12-25 06:42:35 JST",
+  "elapsed_sec": 128.1,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,47 +8,47 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 476,
+      "rows": 460,
       "errors": 0
     },
     "energy_charts": {
       "eu": {
         "status": "error",
-        "detail": "HTTPSConnectionPool(host='api.energy-charts.info', port=443): Read timed out. (read timeout=45)"
+        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=e"
       },
       "de": {
         "status": "error",
-        "detail": "取得元が応答しないため省略"
+        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=d"
       },
       "fr": {
         "status": "error",
-        "detail": "取得元が応答しないため省略"
+        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=f"
       },
       "es": {
         "status": "error",
-        "detail": "取得元が応答しないため省略"
+        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=e"
       },
       "uk": {
         "status": "error",
-        "detail": "取得元が応答しないため省略"
+        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=u"
       }
     },
     "energy_charts_cbpf": {
       "de": {
         "status": "error",
-        "detail": "取得元が応答しないため省略"
+        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=de&start="
       },
       "fr": {
         "status": "error",
-        "detail": "取得元が応答しないため省略"
+        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=fr&start="
       },
       "es": {
         "status": "error",
-        "detail": "取得元が応答しないため省略"
+        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=es&start="
       },
       "ua": {
         "status": "error",
-        "detail": "取得元が応答しないため省略"
+        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=ua&start="
       }
     },
     "ember": {
@@ -226,9 +226,9 @@
     "india": {
       "status": "ok",
       "new": 0,
-      "updated": 0,
-      "unchanged": 26,
-      "rows": 36384
+      "updated": 1,
+      "unchanged": 25,
+      "rows": 36432
     },
     "india_curtail": {
       "status": "unchanged",
@@ -239,9 +239,9 @@
     "kpx": {
       "status": "ok",
       "new": 0,
-      "updated": 0,
-      "unchanged": 2,
-      "rows": 480
+      "updated": 1,
+      "unchanged": 1,
+      "rows": 528
     },
     "eia": {
       "us48": {
@@ -249,21 +249,21 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 221
+        "rows": 245
       },
       "pjm": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 221
+        "rows": 245
       },
       "ercot": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 222
+        "rows": 246
       }
     }
   },
@@ -273,32 +273,32 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-23 21:30",
-      "rows": 1772
+      "last_date": "2026-12-24 13:30",
+      "rows": 1804
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-23 04:00",
-      "rows": 983
+      "last_date": "2026-12-24 04:00",
+      "rows": 1007
     },
     "pjm": {
       "name": "🇺🇸 PJM（米国東部・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-23 04:00",
-      "rows": 983
+      "last_date": "2026-12-24 04:00",
+      "rows": 1007
     },
     "ercot": {
       "name": "🇺🇸 ERCOT（テキサス・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-23 05:00",
-      "rows": 984
+      "last_date": "2026-12-24 05:00",
+      "rows": 1008
     },
     "us_monthly": {
       "name": "🇺🇸 米国全体（月次・Ember）",
@@ -369,8 +369,8 @@
       "group": "アジア",
       "resolution": "30min",
       "first_date": "2024-11-04",
-      "last_date": "2026-12-22 23:30",
-      "rows": 36384
+      "last_date": "2026-12-23 23:30",
+      "rows": 36432
     },
     "in_monthly": {
       "name": "🇮🇳 インド（月次・Ember）",
@@ -385,8 +385,8 @@
       "group": "アジア",
       "resolution": "30min",
       "first_date": "2024-12-01",
-      "last_date": "2026-12-23 23:30",
-      "rows": 36141
+      "last_date": "2026-12-24 23:30",
+      "rows": 36189
     },
     "kr_monthly": {
       "name": "🇰🇷 韓国（月次・Ember）",
