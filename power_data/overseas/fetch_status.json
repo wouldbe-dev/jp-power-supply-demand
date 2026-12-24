@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-24 11:18:28 JST",
-  "elapsed_sec": 273.6,
+  "updated_at_jst": "2026-12-24 11:58:36 JST",
+  "elapsed_sec": 336.8,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,7 +8,7 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 469,
+      "rows": 470,
       "errors": 0
     },
     "energy_charts": {
@@ -264,8 +264,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-23 18:00",
-      "rows": 1765
+      "last_date": "2026-12-23 18:30",
+      "rows": 1766
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
