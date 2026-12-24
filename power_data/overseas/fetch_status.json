@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-24 10:46:35 JST",
-  "elapsed_sec": 240.4,
+  "updated_at_jst": "2026-12-24 10:57:16 JST",
+  "elapsed_sec": 236.2,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -14,7 +14,7 @@
     "energy_charts": {
       "eu": {
         "status": "error",
-        "detail": "HTTPSConnectionPool(host='api.energy-charts.info', port=443): Read timed out. (read timeout=45)"
+        "detail": "HTTPSConnectionPool(host='api.energy-charts.info', port=443): Max retries exceeded with url: /public"
       },
       "de": {
         "status": "error",
@@ -70,6 +70,42 @@
         "added": 0,
         "updated": 0
       },
+      "kr_monthly": {
+        "status": "unchanged",
+        "months": 94,
+        "added": 0,
+        "updated": 0
+      },
+      "cn_monthly": {
+        "status": "unchanged",
+        "months": 131,
+        "added": 0,
+        "updated": 0
+      },
+      "tw_monthly": {
+        "status": "unchanged",
+        "months": 322,
+        "added": 0,
+        "updated": 0
+      },
+      "ph_monthly": {
+        "status": "unchanged",
+        "months": 119,
+        "added": 0,
+        "updated": 0
+      },
+      "th_monthly": {
+        "status": "unchanged",
+        "months": 91,
+        "added": 0,
+        "updated": 0
+      },
+      "my_monthly": {
+        "status": "unchanged",
+        "months": 106,
+        "added": 0,
+        "updated": 0
+      },
       "af_za": {
         "status": "unchanged",
         "months": 106,
@@ -108,6 +144,12 @@
       }
     },
     "ember_yearly": {
+      "id_yearly": {
+        "status": "unchanged",
+        "years": 26,
+        "added": 0,
+        "updated": 0
+      },
       "af_dz": {
         "status": "unchanged",
         "years": 25,
@@ -187,6 +229,13 @@
       "updated": 0,
       "unchanged": 26,
       "rows": 36384
+    },
+    "kpx": {
+      "status": "ok",
+      "new": 0,
+      "updated": 2,
+      "unchanged": 0,
+      "rows": 480
     },
     "eia": {
       "us48": {
@@ -315,6 +364,70 @@
       "first_date": "2019-01-01",
       "last_date": "2026-09",
       "rows": 93
+    },
+    "kr": {
+      "name": "🇰🇷 韓国（全国・30分値）",
+      "group": "アジア",
+      "resolution": "30min",
+      "first_date": "2024-12-01",
+      "last_date": "2026-12-23 23:30",
+      "rows": 36141
+    },
+    "kr_monthly": {
+      "name": "🇰🇷 韓国（月次・Ember）",
+      "group": "アジア",
+      "resolution": "monthly",
+      "first_date": "2019-01-01",
+      "last_date": "2026-10",
+      "rows": 94
+    },
+    "cn_monthly": {
+      "name": "🇨🇳 中国（月次・Ember）",
+      "group": "アジア",
+      "resolution": "monthly",
+      "first_date": "2016-01-01",
+      "last_date": "2026-11",
+      "rows": 131
+    },
+    "tw_monthly": {
+      "name": "🇹🇼 台湾（月次・Ember）",
+      "group": "アジア",
+      "resolution": "monthly",
+      "first_date": "2000-01-01",
+      "last_date": "2026-10",
+      "rows": 322
+    },
+    "ph_monthly": {
+      "name": "🇵🇭 フィリピン（月次・Ember）",
+      "group": "アジア",
+      "resolution": "monthly",
+      "first_date": "2017-01-01",
+      "last_date": "2026-11",
+      "rows": 119
+    },
+    "th_monthly": {
+      "name": "🇹🇭 タイ（月次・Ember）",
+      "group": "アジア",
+      "resolution": "monthly",
+      "first_date": "2019-01-01",
+      "last_date": "2026-07",
+      "rows": 91
+    },
+    "my_monthly": {
+      "name": "🇲🇾 マレーシア（月次・Ember）",
+      "group": "アジア",
+      "resolution": "monthly",
+      "first_date": "2018-01-01",
+      "last_date": "2026-10",
+      "rows": 106
+    },
+    "id_yearly": {
+      "name": "🇮🇩 インドネシア（年次・Ember）",
+      "group": "アジア",
+      "resolution": "yearly",
+      "first_date": "2000-01-01",
+      "last_date": "2025",
+      "rows": 26
     },
     "af_za": {
       "name": "🇿🇦 南アフリカ（月次・Ember）",
