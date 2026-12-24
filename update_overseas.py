@@ -91,6 +91,7 @@ def main():
         results['ember_yearly'] = ocore.fetch_ember_yearly(log_cb=log)
     if not args.skip_india:
         results['india'] = ocore.fetch_india(log_cb=log)
+        results['india_curtail'] = ocore.fetch_india_curtail(log_cb=log)
     if not args.skip_kpx:
         results['kpx'] = ocore.fetch_kpx(days_back=args.days, log_cb=log)
     if not args.skip_eia:

@@ -83,3 +83,7 @@ git push -u origin main
 ## インドのデータの出典とライセンス
 
 `power_data/overseas/in/` は、NLDC / Grid-India の日報（15分値）を収集・公開している [Grid-Sentinel](https://github.com/HalcyonVector/Grid-Sentinel) のデータを、30分平均への変換と計測欠落の除外を行って保存したものです。元データと同じ [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) で提供します。
+
+`power_data/overseas/curtail/in.csv` は、[Every Last Joule](https://github.com/honeybeesquad/every-last-joule-dashboard)（データは [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）が Grid-India の日報から集計した再エネ出力抑制のうち、通常抑制の州別値を日ごとに合計したものです。
+
+画面では、緊急抑制（TRAS）も収録する [india-renewable-power-research](https://github.com/insightLegion/india-renewable-power-research) を優先して表示します。こちらはライセンスの記載がないため、このリポジトリには複製せず、閲覧時にブラウザーが元データを直接読み込みます。

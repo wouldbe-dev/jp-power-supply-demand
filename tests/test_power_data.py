@@ -208,6 +208,16 @@ class IndiaScadaTest(unittest.TestCase):
         self.assertTrue(out['需要'].notna().all())
 
 
+class IndiaCurtailTest(unittest.TestCase):
+    def test_elj_uses_state_rows_only(self):
+        raw = pd.DataFrame({
+            'date': ['2026-12-01'] * 4, 'entity_kind': ['re_state', 're_state', 're_state', 'ists_station'],
+            'wind_curtailed_gwh': [1, 2, 0, 3], 'solar_curtailed_gwh': [4, 5, 700, 9],
+        })
+        out = ocore.parse_curtail_elj(raw)
+        self.assertEqual((out['通常_風力'].iloc[0], out['通常_太陽光'].iloc[0]), (3, 9))
+
+
 class KpxTest(unittest.TestCase):
     def test_columns_and_estimated_demand(self):
         row = {

@@ -192,6 +192,22 @@ def _export_cbpf_country(cc: str, out_ov_dir: Path) -> dict | None:
     }
 
 
+def _export_curtail(country: str, out_ov_dir: Path) -> dict | None:
+    """再エネ出力抑制（日次GWh）を curtail/<国>.json へ書き出す。"""
+    df = ocore.load_curtail(country)
+    if df is None or df.empty:
+        return None
+    _write_json(out_ov_dir / 'curtail' / f'{country}.json', {
+        'd': [ts.strftime('%Y-%m-%d') for ts in df.index],
+        'c': {c: _clean_list(df[c], ndigits=2) for c in ocore.CURTAIL_COLS},
+    })
+    return {
+        'country': country,
+        'first': df.index.min().strftime('%Y-%m-%d'),
+        'last': df.index.max().strftime('%Y-%m-%d'),
+    }
+
+
 def _export_overseas_datasets(out_data_dir: Path) -> dict:
     """power_data/overseas/ 配下の海外データを site/data/overseas/ へ書き出し、メタ辞書を返す。"""
     ov_dir = out_data_dir / 'overseas'
@@ -204,6 +220,12 @@ def _export_overseas_datasets(out_data_dir: Path) -> dict:
         cm = _export_cbpf_country(cc, ov_dir)
         if cm:
             cbpf_meta_map[cc] = cm
+
+    curtail_meta_map: dict[str, dict] = {}
+    for cc in {cfg['curtail'] for cfg in ocore.OVERSEAS_REGIONS.values() if cfg.get('curtail')}:
+        cm = _export_curtail(cc, ov_dir)
+        if cm:
+            curtail_meta_map[cc] = cm
 
     for rkey, cfg in ocore.OVERSEAS_REGIONS.items():
         if cfg['source'] == 'cbpf_only':
@@ -323,6 +345,7 @@ def _export_overseas_datasets(out_data_dir: Path) -> dict:
                 'is_cbpf_only': False,
                 'cbpf_country': cc if cm else None,
                 'cbpf_months': cm['months'] if cm else [],
+                'curtail': curtail_meta_map.get(cfg.get('curtail')),
             }
 
     ov_status = None
@@ -931,6 +954,10 @@ INDEX_HTML = r"""<!DOCTYPE html>
       <div id="ov-share-card" class="chart-card"><div id="ov-share-chart" class="chart-box sub"></div></div>
       <div id="ov-energy-table" class="chart-card hidden"></div>
       <div id="ov-cbpf-card" class="chart-card hidden"><div id="ov-cbpf-chart" class="chart-box"></div></div>
+      <div id="ov-curtail-card" class="chart-card hidden">
+        <div id="ov-curtail-chart" class="chart-box sub"></div>
+        <div id="ov-curtail-note" class="notice" style="margin:8px 0 0"></div>
+      </div>
       <div id="ov-eia-note" class="notice hidden">
         ℹ️ 米国 <strong>全米 US48・PJM・ERCOT（1時間値）</strong> を追加するには、<a href="https://www.eia.gov/opendata/" target="_blank" rel="noopener" style="color:#00d4ff">EIA Open Data</a> で無料APIキーを発行し、GitHub リポジトリの <code>Settings → Secrets and variables → Actions</code> に <code>EIA_API_KEY</code> として登録してください（次回自動実行から自動で取り込まれます）。
       </div>
@@ -2318,6 +2345,166 @@ function onOverseasRegionChange() {
   renderOverseas();
 }
 
+// インドの緊急抑制(TRAS)を含む日次データ。ライセンスの記載がないため複製せず、閲覧時に元データを直接読む
+const IRPR_CURTAIL_URL = 'https://raw.githubusercontent.com/insightLegion/india-renewable-power-research/HEAD/data/processed/curtailment_forecast/curtailment_timeseries.csv';
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') cell += ch;
+      else if (text[i + 1] === '"') { cell += '"'; i++; }
+      else quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch !== '\r') cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+// 返り値: Map(日付 → [通常太陽光, 通常風力, 緊急太陽光, 緊急風力])（単位 GWh）
+function parseIrprCurtail(text) {
+  const rows = parseCsv(text);
+  const head = rows[0].map(h => h.replace('\ufeff', ''));
+  const col = Object.fromEntries(['period_start', 'granularity', 'metric', 'value', 'unit'].map(k => [k, head.indexOf(k)]));
+  if (Object.values(col).some(i => i < 0)) throw new Error('列が見つかりません');
+  const out = new Map();
+  for (const r of rows.slice(1)) {
+    if (r[col.granularity] !== 'daily' || r[col.unit] !== 'MU' || !r[col.value]) continue;
+    const m = r[col.metric], v = Number(r[col.value]);
+    const base = m.includes('Section 8') ? 0 : (m.includes('Section 9') ? 2 : -1);
+    const fuel = m.endsWith('solar') ? 0 : (m.endsWith('wind') ? 1 : -1);
+    if (base < 0 || fuel < 0 || !Number.isFinite(v)) continue;
+    const d = r[col.period_start].slice(0, 10);
+    if (!out.has(d)) out.set(d, [null, null, null, null]);
+    out.get(d)[base + fuel] = v;
+  }
+  for (const [d, v] of out) if (v[0] == null && v[1] == null) out.delete(d);
+  if (!out.size) throw new Error('日次データが見つかりません');
+  return out;
+}
+
+async function loadIrprCurtail() {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(IRPR_CURTAIL_URL, { signal: ctl.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return parseIrprCurtail(await r.text());
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 日ごとに IRPR を優先し、ない日だけ保存済みの ELJ（通常抑制のみ）で補う
+async function loadCurtail(cc) {
+  STATE.ovCurtailCache = STATE.ovCurtailCache || {};
+  if (STATE.ovCurtailCache[cc]) return STATE.ovCurtailCache[cc];
+  const [saved, live] = await Promise.all([
+    fetchJson(`data/overseas/curtail/${cc}.json`),
+    loadIrprCurtail().catch(() => null),
+  ]);
+  const days = new Map(saved.d.map((d, i) => [d, { v: [saved.c['通常_太陽光'][i], saved.c['通常_風力'][i], null, null], elj: true }]));
+  let emFirst = null, emLast = null;
+  for (const [d, v] of live || []) {
+    days.set(d, { v, elj: false });
+    if (v[2] == null && v[3] == null) continue;
+    if (!emFirst || d < emFirst) emFirst = d;
+    if (!emLast || d > emLast) emLast = d;
+  }
+  const res = { days, live: !!live, emFirst, emLast };
+  if (live) STATE.ovCurtailCache[cc] = res;  // 読めなかったときは次の表示で再試行する
+  return res;
+}
+
+// 再エネ出力抑制（日次GWh）。詳細・日次表示は日ごと、週次・月次表示は期間合計の棒グラフ
+async function renderCurtail(rkey, info, fromDate, toDate, grain) {
+  const card = $('ov-curtail-card');
+  card.classList.add('hidden');
+  if (!info.curtail) return;
+  const cc = info.curtail.country;
+  let cur, daily;
+  try {
+    [cur, daily] = await Promise.all([loadCurtail(cc), loadOvDaily(rkey)]);
+  } catch (e) {
+    return;
+  }
+  // 読み込み中に別の地域へ切り替えられていたら描かない
+  if ($('ov-region').value !== rkey || $('ov-from').value !== fromDate || $('ov-to').value !== toDate) return;
+
+  const vreGWh = new Map(daily.d.map((d, i) => {
+    const s = daily.c['太陽光']?.[i], w = daily.c['風力']?.[i];
+    return [d, s == null || w == null ? null : (s + w) * 24 / 1000];
+  }));
+  const bucketOf = d => {
+    if (grain === 'M') return d.slice(0, 7) + '-01';
+    if (grain !== 'W') return d;
+    const dt = new Date(d + 'T00:00:00Z');
+    dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
+    return dt.toISOString().slice(0, 10);
+  };
+  const buckets = new Map();
+  const tot = { normal: 0, emergency: 0, days: 0, emDays: 0, rateCut: 0, rateGen: 0, elj: 0 };
+  cur.days.forEach(({ v, elj }, d) => {
+    if (d < fromDate || d > toDate) return;
+    const key = bucketOf(d);
+    if (!buckets.has(key)) buckets.set(key, { days: 0, emDays: 0, v: [null, null, null, null] });
+    const b = buckets.get(key);
+    v.forEach((x, k) => { if (x != null) b.v[k] = (b.v[k] || 0) + x; });
+    const normal = (v[0] || 0) + (v[1] || 0), hasEm = v[2] != null || v[3] != null;
+    const em = (v[2] || 0) + (v[3] || 0);
+    b.days++; tot.days++; tot.normal += normal;
+    if (elj) tot.elj++;
+    if (hasEm) {
+      b.emDays++; tot.emDays++; tot.emergency += em;
+      const g = vreGWh.get(d);
+      if (g != null) { tot.rateCut += normal + em; tot.rateGen += g; }
+    }
+  });
+  if (!tot.days) return;
+
+  const keys = [...buckets.keys()].sort();
+  const style = [
+    ['通常抑制：太陽光', '#ff8c24'], ['通常抑制：風力', '#26d0a8'],
+    ['緊急抑制(TRAS)：太陽光', '#e0457b'], ['緊急抑制(TRAS)：風力', '#8f7bff'],
+  ];
+  const traces = style.map(([name, color], k) => ({
+    x: keys, y: keys.map(x => buckets.get(x).v[k]), name, type: 'bar', marker: { color },
+    customdata: keys.map(x => (k < 2 ? buckets.get(x).days : buckets.get(x).emDays)),
+    hovertemplate: grain === 'W' || grain === 'M' ? '%{y:,.1f} GWh（%{customdata}日分）' : '%{y:,.1f} GWh',
+  }));
+  card.classList.remove('hidden');
+  const unit = { W: '週合計', M: '月合計' }[grain] || '日量';
+  await Plotly.newPlot('ov-curtail-chart', traces, {
+    template: 'plotly_dark', paper_bgcolor: '#151926', plot_bgcolor: '#0f1320', font: { color: '#e6ebf5' },
+    title: `${info.name} 再エネ出力抑制（${fromDate} 〜 ${toDate} / ${unit}）`,
+    barmode: 'stack', hovermode: 'x unified', margin: { t: 48, b: 40, l: 64, r: 20 },
+    yaxis: { title: 'GWh', rangemode: 'tozero', gridcolor: '#252c40' },
+    xaxis: { gridcolor: '#252c40', type: 'date', range: [fromDate, addDays(toDate, 1)], hoverformat: grain === 'M' ? '%Y-%m' : '%Y-%m-%d' },
+    legend: { orientation: 'h', y: -0.24, traceorder: 'normal' },
+  }, { responsive: true });
+
+  const gwh = v => v.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  const span = daysDiff(fromDate, toDate) + 1;
+  const parts = [
+    `期間 ${span}日のうち、通常抑制 ${tot.days}日分 計 ${gwh(tot.normal)} GWh、緊急抑制 ` +
+      (tot.emDays ? `${tot.emDays}日分 計 ${gwh(tot.emergency)} GWh` : '<strong>データなし（0ではありません）</strong>'),
+  ];
+  if (tot.rateGen > 0) {
+    parts.push(`抑制率 ${(tot.rateCut / (tot.rateCut + tot.rateGen) * 100).toFixed(1)}%（両方のデータがある日だけで計算。抑制量 ÷（太陽光・風力の発電量＋抑制量））`);
+  }
+  parts.push(cur.live
+    ? `緊急抑制の収録は ${cur.emFirst} 〜 ${cur.emLast}。それ以外の日は通常抑制だけなので、実際の抑制より小さく見えます`
+    : '<strong>緊急抑制の元データを読み込めませんでした。</strong>通常抑制だけの表示なので、実際の抑制より小さく見えます。時間をおいて「表示更新」を押してください');
+  parts.push('日報の集計値で、政府が国会で示した値（2026年4〜6月の太陽光 8,133 GWh）よりかなり小さく、集計範囲が違う可能性があります');
+  parts.push('出典: Grid-India 日報。<a href="https://github.com/insightLegion/india-renewable-power-research" target="_blank" rel="noopener" style="color:#00d4ff">india-renewable-power-research</a> を閲覧時に直接読み込んで優先し、ない日は <a href="https://github.com/honeybeesquad/every-last-joule-dashboard" target="_blank" rel="noopener" style="color:#00d4ff">Every Last Joule</a>（CC BY 4.0、州別値を合計）で補完' + (tot.elj ? `（この期間は${tot.elj}日）` : ''));
+  $('ov-curtail-note').innerHTML = parts.map(t => `・${t}`).join('<br>');
+}
+
 async function renderOverseas() {
   const ovRegions = STATE.meta.overseas?.regions || {};
   const rkey = $('ov-region').value;
@@ -2343,6 +2530,7 @@ async function renderOverseas() {
 
   // ── クロスボーダー専用地域（例: ウクライナ ライブ越境潮流）──
   if (info.is_cbpf_only) {
+    $('ov-curtail-card').classList.add('hidden');
     $('ov-main-card').classList.add('hidden');
     $('ov-share-card').classList.add('hidden');
     $('ov-energy-table').classList.add('hidden');
@@ -2614,6 +2802,9 @@ async function renderOverseas() {
     title: `${info.name} 電源別 発電電力量・構成比サマリー（${fromDate} 〜 ${toDate}）`,
     isNational: false,
   });
+
+  // 外部サイトの応答を待つ間も、ほかのグラフの表示は止めない
+  renderCurtail(rkey, info, fromDate, toDate, grain);
 
   // DE/FR/ESなど隣接国別クロスボーダー物理潮流(/cbpf)がある地域は3枚目のグラフを自動表示
   if (info.cbpf_country) {

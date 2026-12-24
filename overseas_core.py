@@ -179,6 +179,7 @@ OVERSEAS_REGIONS = {
         'name': '🇮🇳 インド（全国・30分値）',
         'group': 'アジア',
         'source': 'india_scada',
+        'curtail': 'in',
         'resolution': '30min',
         'tz_label': 'IST（インド標準時 UTC+5:30）',
         'price_unit': None,
@@ -1458,3 +1459,59 @@ def fetch_kpx(days_back: int = 10, log_cb=None) -> dict:
         return {'status': 'error', 'detail': str(e)[:100], **totals, 'rows': rows}
     log(f'[韓国] ✅ 保存完了 ({rows}行 / {yesterday} まで)')
     return {'status': 'ok', **totals, 'rows': rows}
+
+
+# ══════════════════════════════════════════════════════════
+# 7. インドの再エネ出力抑制（Grid-India 日報の集計・日次GWh）
+# ══════════════════════════════════════════════════════════
+
+# 自動取得して保存するのは ELJ（every-last-joule-dashboard・通常抑制のみ・CC BY 4.0）だけ。
+# 緊急抑制(TRAS)も収録する IRPR（india-renewable-power-research）はライセンスの記載がないため
+# 複製・保存せず、画面側（build_site.py の loadIrprCurtail）が閲覧時に元データを直接読み、ELJ より優先して表示する。
+ELJ_CURTAIL_URL = ('https://raw.githubusercontent.com/honeybeesquad/every-last-joule-dashboard/HEAD/'
+                   'data/historical/india-nldc-remc-vre-daily.csv')
+CURTAIL_COLS = ['通常_太陽光', '通常_風力']
+# 1つの州で1日60GWhを超える値は、MWの値がGWh欄に入った誤記とみなす（IRPRと同じ基準）
+CURTAIL_MAX_ENTITY_GWH = 60
+
+
+def parse_curtail_elj(raw: pd.DataFrame) -> pd.DataFrame:
+    # ists_station の行には合計行が混ざり二重計上になるため、州別の行だけを合計する
+    d = raw[raw['entity_kind'] == 're_state'].copy()
+    if d.empty:
+        raise ValueError('州別の行が見つかりません（形式変更の可能性）')
+    d['date'] = pd.to_datetime(d['date'], errors='coerce')
+    for c in ('solar_curtailed_gwh', 'wind_curtailed_gwh'):
+        d[c] = pd.to_numeric(d[c], errors='coerce')
+        d.loc[~d[c].between(0, CURTAIL_MAX_ENTITY_GWH), c] = np.nan
+    g = d.dropna(subset=['date']).groupby('date')
+    return pd.DataFrame({
+        '通常_太陽光': g['solar_curtailed_gwh'].sum(min_count=1),
+        '通常_風力': g['wind_curtailed_gwh'].sum(min_count=1),
+    }).dropna(how='all')
+
+
+def load_curtail(country: str) -> pd.DataFrame | None:
+    p = OVERSEAS_DIR / 'curtail' / f'{country}.csv'
+    if not p.exists():
+        return None
+    return pd.read_csv(p, index_col=0, parse_dates=True, encoding='utf-8-sig')
+
+
+def fetch_india_curtail(log_cb=None) -> dict:
+    """インドの通常抑制（州別値の合計）を取得し、日次CSVへ保護マージ保存する。"""
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    try:
+        r = core._request_with_retry('GET', ELJ_CURTAIL_URL, headers=core.DL_HEADERS, timeout=60, max_retries=3)
+        df = parse_curtail_elj(pd.read_csv(io.BytesIO(r.content), low_memory=False))
+    except Exception as e:
+        log(f'[インド出力抑制] ❌ 取得失敗: {str(e)[:100]}')
+        return {'status': 'error', 'detail': str(e)[:100]}
+    path = OVERSEAS_DIR / 'curtail' / 'in.csv'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    st, detail = _safe_merge_df_to_csv(path, df, allowed_cols=CURTAIL_COLS)
+    log(f'[インド出力抑制] ✅ {st} ({len(df)}日 / 最新 {df.index.max():%Y-%m-%d})')
+    return {'status': st, 'rows': int(len(df)), **detail}
