@@ -700,12 +700,15 @@ def fetch_caiso(days_back: int = 10, initial_days: int = 35, log_cb=None) -> dic
         if log_cb:
             log_cb(msg)
 
-    rdir = OVERSEAS_DIR / 'caiso'
-    has_existing = rdir.exists() and any(rdir.glob('*.csv'))
-    lookback = days_back if has_existing else initial_days
-
     # 米国太平洋時間(UTC-8)基準の今日
     pt_today = (datetime.now(timezone.utc) - timedelta(hours=8)).date()
+    saved = load_overseas_region('caiso')
+    if saved is None or saved.empty:
+        lookback = initial_days
+    else:
+        # 取得できない日が続いた後は、保存済みの最終日までさかのぼる
+        last_pt = (saved.index.max() - timedelta(hours=8)).date()
+        lookback = max(days_back, (pt_today - last_pt).days + 1)
     sess = requests.Session()
     parts = []
     errors = 0
@@ -849,23 +852,24 @@ def _mark_energy_charts_down(e: Exception) -> None:
         _energy_charts_down = True
 
 
-ENERGY_CHARTS_CHUNK_DAYS = 30
-# 価格だけが途絶えた場合にさかのぼる上限（配信終了時に毎回全期間を取り直さないため）
-ENERGY_CHARTS_PRICE_LOOKBACK_DAYS = 60
+CATCHUP_CHUNK_DAYS = 30
+# 価格や需要の列だけが途絶えた場合にさかのぼる上限（配信終了時に毎回全期間を取り直さないため）
+CATCHUP_COLUMN_LOOKBACK_DAYS = 60
 
 
-def _energy_charts_ranges(saved: pd.DataFrame | None, today: date, days_back: int, initial_days: int) -> list[tuple[date, date]]:
+def _catchup_ranges(saved: pd.DataFrame | None, today: date, days_back: int, initial_days: int,
+                    watch_col: str = '価格') -> list[tuple[date, date]]:
     """取得する期間を古い順に返す。取得元が長く止まっていた場合は、保存済みの最終日までさかのぼる。"""
     if saved is None or saved.empty:
         start = today - timedelta(days=initial_days)
     else:
         start = min(today - timedelta(days=days_back), saved.index.max().date())
-        price_last = saved['価格'].last_valid_index() if '価格' in saved.columns else None
-        if price_last is not None:
-            start = min(start, max(price_last.date(), today - timedelta(days=ENERGY_CHARTS_PRICE_LOOKBACK_DAYS)))
+        col_last = saved[watch_col].last_valid_index() if watch_col in saved.columns else None
+        if col_last is not None:
+            start = min(start, max(col_last.date(), today - timedelta(days=CATCHUP_COLUMN_LOOKBACK_DAYS)))
     ranges = []
     while start <= today:
-        end = min(start + timedelta(days=ENERGY_CHARTS_CHUNK_DAYS - 1), today)
+        end = min(start + timedelta(days=CATCHUP_CHUNK_DAYS - 1), today)
         ranges.append((start, end))
         start = end + timedelta(days=1)
     return ranges
@@ -888,7 +892,7 @@ def fetch_energy_charts(days_back: int = 10, initial_days: int = 60, log_cb=None
                 log(f'[ENTSO-E:{region.upper()}] ⏭ 取得元が応答しないため省略')
                 results[region] = {'status': 'error', 'detail': '取得元が応答しないため省略'}
                 continue
-            ranges = _energy_charts_ranges(load_overseas_region(region), utc_today, days_back, initial_days)
+            ranges = _catchup_ranges(load_overseas_region(region), utc_today, days_back, initial_days)
             log(f'[ENTSO-E:{region.upper()}] 取得中 ({ranges[0][0]} 〜 {ranges[-1][1]}) ...')
             totals = {'new': 0, 'updated': 0, 'unchanged': 0}
             rows = 0
@@ -942,7 +946,7 @@ def fetch_energy_charts_cbpf(days_back: int = 10, initial_days: int = 35, log_cb
                 results[cc] = {'status': 'error', 'detail': '取得元が応答しないため省略'}
                 continue
             rdir = OVERSEAS_DIR / 'cbpf' / cc
-            ranges = _energy_charts_ranges(load_overseas_cbpf(cc), utc_today, days_back, initial_days)
+            ranges = _catchup_ranges(load_overseas_cbpf(cc), utc_today, days_back, initial_days)
             log(f'[ENTSO-E潮流:{cc.upper()}] 取得中 ({ranges[0][0]} 〜 {ranges[-1][1]}) ...')
             totals = {'new': 0, 'updated': 0, 'unchanged': 0}
             rows = 0
@@ -1164,6 +1168,20 @@ def fetch_ember_yearly(log_cb=None) -> dict:
 # 4. 米国 EIA API v2（EIA_API_KEY 設定時に自動有効化）
 # ══════════════════════════════════════════════════════════
 
+class EiaKeyError(RuntimeError):
+    """APIキーが拒否された（再試行しても直らない）"""
+
+
+def _eia_key_error(resp) -> EiaKeyError:
+    # キーの値を記録に残さないよう、エラーコードだけを使う
+    try:
+        code = str(resp.json()['error']['code'])
+    except Exception:
+        code = ''
+    code = code if re.fullmatch(r'[A-Z_]{3,40}', code) else f'HTTP {resp.status_code}'
+    return EiaKeyError(f'EIAにAPIキーを拒否されました（{code}）。GitHub Secrets の EIA_API_KEY を確認してください')
+
+
 def _fetch_eia_respondent(
     respondent: str,
     api_key: str,
@@ -1193,7 +1211,10 @@ def _fetch_eia_respondent(
             resp = None
             for attempt in range(3):
                 try:
-                    resp = sess.get(endpoint, params=params, headers=core.DL_HEADERS, timeout=75)
+                    resp = sess.get(endpoint, params=params, timeout=75,
+                                    headers={**core.DL_HEADERS, 'Accept': 'application/json'})
+                    if resp.status_code in (401, 403):
+                        raise _eia_key_error(resp)
                     if resp.status_code in (429, 500, 502, 503, 504):
                         last_err = requests.HTTPError(f'HTTP {resp.status_code}', response=resp)
                         if attempt < 2:
@@ -1305,31 +1326,49 @@ def fetch_eia(api_key: str | None = None, days_back: int = 10, initial_days: int
         log('[EIA] EIA_API_KEY が未設定のためスキップします（GitHub Secretsへ登録すると全米US48・PJM・ERCOTが自動有効化されます）')
         return {'status': 'skipped_no_key'}
 
-    end_dt = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
     sess = requests.Session()
     results = {}
+    key_error = None
     try:
         for region, cfg in OVERSEAS_REGIONS.items():
             if cfg['source'] != 'eia':
                 continue
-            rdir = OVERSEAS_DIR / region
-            has_existing = rdir.exists() and any(rdir.glob('*.csv'))
-            lookback = days_back if has_existing else initial_days
-            start_dt = end_dt - timedelta(days=lookback)
             resp_code = cfg['respondent']
-            log(f'[EIA:{resp_code}] 取得中 ({start_dt:%Y-%m-%d} 〜 {end_dt:%Y-%m-%d}) ...')
+            if key_error:
+                results[region] = {'status': 'error', 'detail': key_error}
+                continue
+            # 長く取得できなかった後も空白が残らないよう、保存済みの最終日（需要だけ欠けた場合も）から取り直す
+            ranges = _catchup_ranges(load_overseas_region(region), now.date(), days_back, initial_days, watch_col='需要')
+            log(f'[EIA:{resp_code}] 取得中 ({ranges[0][0]} 〜 {ranges[-1][1]}) ...')
+            totals = {'new': 0, 'updated': 0, 'unchanged': 0}
+            rows = 0
             try:
-                df = _fetch_eia_respondent(resp_code, key, start_dt, end_dt, sess)
-                if df is None or df.empty:
+                # 古い順に保存し、途中で失敗したら止める（次回は保存できた所から続きを取る）
+                for start_d, end_d in ranges:
+                    start_dt = datetime(start_d.year, start_d.month, start_d.day, tzinfo=timezone.utc)
+                    end_dt = min(datetime(end_d.year, end_d.month, end_d.day, tzinfo=timezone.utc) + timedelta(days=1), now)
+                    df = _fetch_eia_respondent(resp_code, key, start_dt, end_dt, sess)
+                    if df is None or df.empty:
+                        continue
+                    res = _save_monthly_partitioned(region, df)
+                    for t in totals:
+                        totals[t] += res[t]
+                    rows += len(df)
+                if rows:
+                    log(f'[EIA:{resp_code}] ✅ 保存 (新規{totals["new"]}月 更新{totals["updated"]}月 変更なし{totals["unchanged"]}月)')
+                    results[region] = {'status': 'ok', **totals, 'rows': rows}
+                else:
                     log(f'[EIA:{resp_code}] ⚠ データなし')
                     results[region] = {'status': 'empty'}
-                else:
-                    res = _save_monthly_partitioned(region, df)
-                    log(f'[EIA:{resp_code}] ✅ 保存 (新規{res["new"]}月 更新{res["updated"]}月 変更なし{res["unchanged"]}月)')
-                    results[region] = {'status': 'ok', **res, 'rows': int(len(df))}
+            except EiaKeyError as e:
+                key_error = str(e)
+                log(f'[EIA:{resp_code}] ❌ {key_error}')
+                results[region] = {'status': 'error', 'detail': key_error}
             except Exception as e:
-                log(f'[EIA:{resp_code}] ❌ {str(e)[:100]}')
-                results[region] = {'status': 'error', 'detail': str(e)[:100]}
+                detail = str(e).replace(key, '***')[:100]
+                log(f'[EIA:{resp_code}] ❌ {detail}')
+                results[region] = {'status': 'error', 'detail': detail}
             time.sleep(1.0)
     finally:
         sess.close()

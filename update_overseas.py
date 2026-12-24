@@ -64,6 +64,20 @@ def _inspect_overseas_latest() -> dict:
     return info
 
 
+def _list_failures(results: dict) -> list[tuple[str, str]]:
+    """取得結果から失敗した取得元・地域を (名前, 理由) で返す。"""
+    out = []
+    for source, res in results.items():
+        if not isinstance(res, dict):
+            continue
+        if res.get('status') == 'error':
+            out.append((source, str(res.get('detail') or '取得できませんでした')))
+        else:
+            out += [(f'{source}/{k}', str(v.get('detail') or '取得できませんでした'))
+                    for k, v in res.items() if isinstance(v, dict) and v.get('status') == 'error']
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description='海外電力需給データ 日次自動取得')
     ap.add_argument('--days', type=int, default=10, help='既存データがある場合の遡り日数（既定10日）')
@@ -97,6 +111,11 @@ def main():
     if not args.skip_eia:
         results['eia'] = ocore.fetch_eia(days_back=args.days, initial_days=args.initial_days, log_cb=log)
 
+    # 海外の失敗では処理全体を止めないため、GitHub の実行画面に警告として表示する
+    if os.environ.get('GITHUB_ACTIONS'):
+        for name, detail in _list_failures(results):
+            print(f'::warning title=海外データの取得失敗::{name}: {detail}', flush=True)
+
     latest = _inspect_overseas_latest()
     finished = core.now_jst()
     status_doc = {
@@ -126,6 +145,9 @@ def main():
         for rkey, m in latest.items():
             if m['rows'] > 0:
                 lines.append(f"| {m['name']} | `{m['resolution']}` | `{m['last_date']}` | {m['rows']:,} |")
+        failures = _list_failures(results)
+        if failures:
+            lines += ['', '#### ❌ 取得に失敗した海外データ', '', *[f'- `{name}`: {detail}' for name, detail in failures]]
         if not status_doc['eia_configured']:
             lines.append('\n> ℹ️ 全米(US48)・PJM・ERCOT（1時間値）は GitHub Secrets に無料 `EIA_API_KEY` を設定すると自動有効化されます。')
         with open(summary_path, 'a', encoding='utf-8') as f:

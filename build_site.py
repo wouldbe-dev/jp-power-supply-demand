@@ -973,6 +973,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
         <div id="ov-curtail-state" class="chart-box sub" style="margin-top:14px"></div>
         <div id="ov-curtail-state-note" class="notice" style="margin:8px 0 0"></div>
       </div>
+      <div id="ov-fetch-note" class="notice hidden"></div>
       <div id="ov-eia-note" class="notice hidden">
         ℹ️ 米国 <strong>全米 US48・PJM・ERCOT（1時間値）</strong> を追加するには、<a href="https://www.eia.gov/opendata/" target="_blank" rel="noopener" style="color:#00d4ff">EIA Open Data</a> で無料APIキーを発行し、GitHub リポジトリの <code>Settings → Secrets and variables → Actions</code> に <code>EIA_API_KEY</code> として登録してください（次回自動実行から自動で取り込まれます）。
       </div>
@@ -2589,6 +2590,14 @@ async function renderOverseas() {
   }
   $('ov-info').textContent = `${info.name} ｜ 粒度: ${info.resolution} ｜ 時刻基準: ${info.tz_label} ｜ 収録: ${info.first} 〜 ${info.last} ｜ ${info.note}`;
   $('ov-eia-note').classList.toggle('hidden', !!STATE.meta.overseas?.eia_configured);
+  const fst = STATE.meta.overseas?.fetch_status;
+  const fres = fst?.results || {};
+  const failed = [fres.energy_charts?.[rkey], fres.eia?.[rkey], rkey === 'caiso' ? fres.caiso : null, rkey === 'kr' ? fres.kpx : null, rkey === 'in' ? fres.india : null]
+    .find(r => r?.status === 'error');
+  $('ov-fetch-note').classList.toggle('hidden', !failed);
+  if (failed) {
+    $('ov-fetch-note').textContent = `⚠️ 直近の自動取得（${fst.updated_at_jst}）に失敗したため、保存済みの ${info.last} までを表示しています。理由: ${failed.detail || '取得元から取得できませんでした'}`;
+  }
 
   const fromDate = $('ov-from').value;
   const toDate = $('ov-to').value;

@@ -181,7 +181,7 @@ class EnergyChartsRangeTest(unittest.TestCase):
         df = pd.DataFrame({'需要': 1.0}, index=idx)
         if price_last:
             df['価格'] = pd.Series(1.0, index=idx[idx <= price_last])
-        return [(str(a), str(b)) for a, b in ocore._energy_charts_ranges(df, self.TODAY, 10, 35)]
+        return [(str(a), str(b)) for a, b in ocore._catchup_ranges(df, self.TODAY, 10, 35)]
 
     def test_normal_day_uses_recent_days(self):
         self.assertEqual(self.ranges('2027-03-09'), [('2027-02-28', '2027-03-10')])
@@ -196,7 +196,7 @@ class EnergyChartsRangeTest(unittest.TestCase):
         self.assertEqual(self.ranges('2027-03-09', '2027-03-05')[0][0], '2027-02-28')
         idx = pd.date_range('2027-01-01', '2027-03-09', freq='D')
         df = pd.DataFrame({'需要': 1.0, '価格': pd.Series(1.0, index=idx[:40])}, index=idx)
-        self.assertEqual(str(ocore._energy_charts_ranges(df, self.TODAY, 10, 35)[0][0]), '2027-02-09')
+        self.assertEqual(str(ocore._catchup_ranges(df, self.TODAY, 10, 35)[0][0]), '2027-02-09')
 
     def test_failure_midway_stops_so_next_run_resumes(self):
         saved = pd.DataFrame({'需要': 1.0}, index=pd.date_range('2026-01-01', '2026-01-05', freq='D'))
@@ -210,6 +210,56 @@ class EnergyChartsRangeTest(unittest.TestCase):
                 mock.patch.object(ocore, '_fetch_energy_charts_region', side_effect=[part, requests.Timeout('x')]) as get:
             res = ocore.fetch_energy_charts()
         self.assertEqual((get.call_count, save.call_count, res['de']['status']), (2, 1, 'error'))
+
+
+class EiaTest(unittest.TestCase):
+    def run_eia(self, saved, **fetch):
+        us = {k: ocore.OVERSEAS_REGIONS[k] for k in ('us48', 'pjm', 'ercot')}
+        with mock.patch.object(ocore, 'OVERSEAS_REGIONS', us), mock.patch.object(ocore.time, 'sleep'), \
+                mock.patch.object(ocore, 'load_overseas_region', return_value=saved), \
+                mock.patch.object(ocore, '_save_monthly_partitioned', return_value={'new': 0, 'updated': 1, 'unchanged': 0}), \
+                mock.patch.object(ocore, '_fetch_eia_respondent', **fetch) as get:
+            return ocore.fetch_eia(api_key='SECRETKEY'), get
+
+    def test_long_outage_is_filled_from_last_saved_day(self):
+        today = pd.Timestamp.now(tz='UTC').tz_localize(None).normalize()
+        last = today - pd.Timedelta(days=75)
+        saved = pd.DataFrame({'需要': 1.0}, index=pd.date_range(last - pd.Timedelta(days=3), last, freq='h'))
+        res, get = self.run_eia(saved, return_value=pd.DataFrame({'需要': [1.0]}, index=[today]))
+        us48 = [(c.args[2], c.args[3]) for c in get.call_args_list if c.args[0] == 'US48']
+        self.assertEqual(us48[0][0].date(), last.date())
+        self.assertGreaterEqual(us48[-1][1].date(), today.date())
+        for (_, end), (start, _) in zip(us48, us48[1:]):
+            self.assertEqual(start, end)
+        self.assertEqual({r['status'] for r in res.values()}, {'ok'})
+
+    def test_rejected_key_stops_at_once_without_leaking_it(self):
+        resp = mock.Mock(status_code=403)
+        resp.json.return_value = {'error': {'code': 'API_KEY_INVALID', 'message': 'SECRETKEY'}}
+        sess = mock.Mock()
+        sess.get.return_value = resp
+        with mock.patch.object(ocore.requests, 'Session', return_value=sess), \
+                mock.patch.object(ocore, 'load_overseas_region', return_value=None), mock.patch.object(ocore.time, 'sleep'):
+            res = ocore.fetch_eia(api_key='SECRETKEY')
+        self.assertEqual(sess.get.call_count, 1)
+        self.assertEqual([r['status'] for r in res.values()], ['error'] * 3)
+        self.assertIn('API_KEY_INVALID', res['us48']['detail'])
+        self.assertNotIn('SECRETKEY', str(res))
+
+    def test_error_detail_hides_key(self):
+        res, _ = self.run_eia(None, side_effect=requests.ConnectionError('url: ?api_key=SECRETKEY'))
+        self.assertNotIn('SECRETKEY', str(res))
+
+
+class CaisoCatchupTest(unittest.TestCase):
+    def test_long_outage_goes_back_to_last_saved_day(self):
+        today = (pd.Timestamp.now(tz='UTC').tz_localize(None) - pd.Timedelta(hours=8)).normalize()
+        saved = pd.DataFrame({'需要': [1.0]}, index=[today - pd.Timedelta(days=20) + pd.Timedelta(hours=20)])
+        with mock.patch.object(ocore, 'load_overseas_region', return_value=saved), mock.patch.object(ocore.time, 'sleep'), \
+                mock.patch.object(ocore, '_fetch_caiso_day', return_value=None) as get:
+            ocore.fetch_caiso()
+        self.assertEqual(get.call_args_list[0].args[0], (today - pd.Timedelta(days=20)).date())
+        self.assertEqual(get.call_args_list[-1].args[0], today.date())
 
 
 class IndiaScadaTest(unittest.TestCase):
