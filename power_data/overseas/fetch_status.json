@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-24 06:45:05 JST",
-  "elapsed_sec": 196.5,
+  "updated_at_jst": "2026-12-24 10:46:35 JST",
+  "elapsed_sec": 240.4,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,74 +8,47 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 459,
+      "rows": 468,
       "errors": 0
     },
     "energy_charts": {
       "eu": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 261
+        "status": "error",
+        "detail": "HTTPSConnectionPool(host='api.energy-charts.info', port=443): Read timed out. (read timeout=45)"
       },
       "de": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 523
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "fr": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 520
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "es": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 521
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "uk": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 514
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       }
     },
     "energy_charts_cbpf": {
       "de": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 521
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "fr": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 521
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "es": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 521
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "ua": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 522
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       }
     },
     "ember": {
@@ -88,6 +61,12 @@
       "ua_monthly": {
         "status": "unchanged",
         "months": 105,
+        "added": 0,
+        "updated": 0
+      },
+      "in_monthly": {
+        "status": "unchanged",
+        "months": 93,
         "added": 0,
         "updated": 0
       },
@@ -202,6 +181,13 @@
         "updated": 0
       }
     },
+    "india": {
+      "status": "ok",
+      "new": 0,
+      "updated": 0,
+      "unchanged": 26,
+      "rows": 36384
+    },
     "eia": {
       "us48": {
         "status": "error",
@@ -223,8 +209,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-23 13:00",
-      "rows": 1755
+      "last_date": "2026-12-23 17:30",
+      "rows": 1764
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
@@ -313,6 +299,22 @@
       "first_date": "2014-01-01",
       "last_date": "2022-09",
       "rows": 105
+    },
+    "in": {
+      "name": "🇮🇳 インド（全国・30分値）",
+      "group": "アジア",
+      "resolution": "30min",
+      "first_date": "2024-11-04",
+      "last_date": "2026-12-22 23:30",
+      "rows": 36384
+    },
+    "in_monthly": {
+      "name": "🇮🇳 インド（月次・Ember）",
+      "group": "アジア",
+      "resolution": "monthly",
+      "first_date": "2019-01-01",
+      "last_date": "2026-09",
+      "rows": 93
     },
     "af_za": {
       "name": "🇿🇦 南アフリカ（月次・Ember）",
