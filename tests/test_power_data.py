@@ -173,6 +173,45 @@ class EnergyChartsOutageTest(unittest.TestCase):
         self.assertEqual({r['status'] for r in [*power.values(), *flows.values()]}, {'error'})
 
 
+class EnergyChartsRangeTest(unittest.TestCase):
+    TODAY = pd.Timestamp('2027-03-10').date()
+
+    def ranges(self, last, price_last=None):
+        idx = pd.date_range(pd.Timestamp(last) - pd.Timedelta(days=5), last, freq='D')
+        df = pd.DataFrame({'需要': 1.0}, index=idx)
+        if price_last:
+            df['価格'] = pd.Series(1.0, index=idx[idx <= price_last])
+        return [(str(a), str(b)) for a, b in ocore._energy_charts_ranges(df, self.TODAY, 10, 35)]
+
+    def test_normal_day_uses_recent_days(self):
+        self.assertEqual(self.ranges('2027-03-09'), [('2027-02-28', '2027-03-10')])
+
+    def test_long_outage_is_filled_without_gaps(self):
+        got = self.ranges('2026-12-23')
+        self.assertEqual((got[0][0], got[-1][1]), ('2026-12-23', '2027-03-10'))
+        for (_, end), (start, _) in zip(got, got[1:]):
+            self.assertEqual(pd.Timestamp(start) - pd.Timestamp(end), pd.Timedelta(days=1))
+
+    def test_price_only_gap_is_refetched(self):
+        self.assertEqual(self.ranges('2027-03-09', '2027-03-05')[0][0], '2027-02-28')
+        idx = pd.date_range('2027-01-01', '2027-03-09', freq='D')
+        df = pd.DataFrame({'需要': 1.0, '価格': pd.Series(1.0, index=idx[:40])}, index=idx)
+        self.assertEqual(str(ocore._energy_charts_ranges(df, self.TODAY, 10, 35)[0][0]), '2027-02-09')
+
+    def test_failure_midway_stops_so_next_run_resumes(self):
+        saved = pd.DataFrame({'需要': 1.0}, index=pd.date_range('2026-01-01', '2026-01-05', freq='D'))
+        part = pd.DataFrame({'需要': [2.0]}, index=pd.to_datetime(['2026-01-10']))
+        only_de = {'de': ocore.OVERSEAS_REGIONS['de']}
+        with mock.patch.object(ocore, '_energy_charts_down', False), \
+                mock.patch.object(ocore, 'OVERSEAS_REGIONS', only_de), \
+                mock.patch.object(ocore.time, 'sleep'), \
+                mock.patch.object(ocore, 'load_overseas_region', return_value=saved), \
+                mock.patch.object(ocore, '_save_monthly_partitioned', return_value={'new': 0, 'updated': 1, 'unchanged': 0}) as save, \
+                mock.patch.object(ocore, '_fetch_energy_charts_region', side_effect=[part, requests.Timeout('x')]) as get:
+            res = ocore.fetch_energy_charts()
+        self.assertEqual((get.call_count, save.call_count, res['de']['status']), (2, 1, 'error'))
+
+
 class IndiaScadaTest(unittest.TestCase):
     def make_day(self, date):
         t = pd.date_range(date, periods=96, freq='15min')

@@ -849,6 +849,28 @@ def _mark_energy_charts_down(e: Exception) -> None:
         _energy_charts_down = True
 
 
+ENERGY_CHARTS_CHUNK_DAYS = 30
+# 価格だけが途絶えた場合にさかのぼる上限（配信終了時に毎回全期間を取り直さないため）
+ENERGY_CHARTS_PRICE_LOOKBACK_DAYS = 60
+
+
+def _energy_charts_ranges(saved: pd.DataFrame | None, today: date, days_back: int, initial_days: int) -> list[tuple[date, date]]:
+    """取得する期間を古い順に返す。取得元が長く止まっていた場合は、保存済みの最終日までさかのぼる。"""
+    if saved is None or saved.empty:
+        start = today - timedelta(days=initial_days)
+    else:
+        start = min(today - timedelta(days=days_back), saved.index.max().date())
+        price_last = saved['価格'].last_valid_index() if '価格' in saved.columns else None
+        if price_last is not None:
+            start = min(start, max(price_last.date(), today - timedelta(days=ENERGY_CHARTS_PRICE_LOOKBACK_DAYS)))
+    ranges = []
+    while start <= today:
+        end = min(start + timedelta(days=ENERGY_CHARTS_CHUNK_DAYS - 1), today)
+        ranges.append((start, end))
+        start = end + timedelta(days=1)
+    return ranges
+
+
 def fetch_energy_charts(days_back: int = 10, initial_days: int = 60, log_cb=None) -> dict:
     """ENTSO-E主要国（EU/DE/FR/ES/UK）をEnergy-Charts APIから取得して月別保存。"""
     def log(msg: str):
@@ -866,24 +888,31 @@ def fetch_energy_charts(days_back: int = 10, initial_days: int = 60, log_cb=None
                 log(f'[ENTSO-E:{region.upper()}] ⏭ 取得元が応答しないため省略')
                 results[region] = {'status': 'error', 'detail': '取得元が応答しないため省略'}
                 continue
-            rdir = OVERSEAS_DIR / region
-            has_existing = rdir.exists() and any(rdir.glob('*.csv'))
-            lookback = days_back if has_existing else initial_days
-            start_d = utc_today - timedelta(days=lookback)
-            end_d = utc_today
-            log(f'[ENTSO-E:{region.upper()}] 取得中 ({start_d} 〜 {end_d}) ...')
+            ranges = _energy_charts_ranges(load_overseas_region(region), utc_today, days_back, initial_days)
+            log(f'[ENTSO-E:{region.upper()}] 取得中 ({ranges[0][0]} 〜 {ranges[-1][1]}) ...')
+            totals = {'new': 0, 'updated': 0, 'unchanged': 0}
+            rows = 0
             try:
-                df = _fetch_energy_charts_region(
-                    region, cfg['country'], cfg.get('bzn'), cfg['resolution'],
-                    start_d, end_d, sess,
-                )
-                if df is None or df.empty:
+                # 古い順に保存し、途中で失敗したら止める（次回は保存できた所から続きを取る）
+                for k, (start_d, end_d) in enumerate(ranges):
+                    if k:
+                        time.sleep(2.0)
+                    df = _fetch_energy_charts_region(
+                        region, cfg['country'], cfg.get('bzn'), cfg['resolution'],
+                        start_d, end_d, sess,
+                    )
+                    if df is None or df.empty:
+                        continue
+                    res = _save_monthly_partitioned(region, df)
+                    for t in totals:
+                        totals[t] += res[t]
+                    rows += len(df)
+                if rows:
+                    log(f'[ENTSO-E:{region.upper()}] ✅ 保存 (新規{totals["new"]}月 更新{totals["updated"]}月 変更なし{totals["unchanged"]}月)')
+                    results[region] = {'status': 'ok', **totals, 'rows': rows}
+                else:
                     log(f'[ENTSO-E:{region.upper()}] ⚠ データなし')
                     results[region] = {'status': 'empty'}
-                else:
-                    res = _save_monthly_partitioned(region, df)
-                    log(f'[ENTSO-E:{region.upper()}] ✅ 保存 (新規{res["new"]}月 更新{res["updated"]}月 変更なし{res["unchanged"]}月)')
-                    results[region] = {'status': 'ok', **res, 'rows': int(len(df))}
             except Exception as e:
                 log(f'[ENTSO-E:{region.upper()}] ❌ {str(e)[:100]}')
                 results[region] = {'status': 'error', 'detail': str(e)[:100]}
@@ -913,33 +942,40 @@ def fetch_energy_charts_cbpf(days_back: int = 10, initial_days: int = 35, log_cb
                 results[cc] = {'status': 'error', 'detail': '取得元が応答しないため省略'}
                 continue
             rdir = OVERSEAS_DIR / 'cbpf' / cc
-            has_existing = rdir.exists() and any(rdir.glob('*.csv'))
-            lookback = days_back if has_existing else initial_days
-            start_d = utc_today - timedelta(days=lookback)
-            end_d = utc_today
-            u = f'https://api.energy-charts.info/cbpf?country={cc}&start={start_d:%Y-%m-%d}&end={end_d:%Y-%m-%d}'
-            log(f'[ENTSO-E潮流:{cc.upper()}] 取得中 ({start_d} 〜 {end_d}) ...')
+            ranges = _energy_charts_ranges(load_overseas_cbpf(cc), utc_today, days_back, initial_days)
+            log(f'[ENTSO-E潮流:{cc.upper()}] 取得中 ({ranges[0][0]} 〜 {ranges[-1][1]}) ...')
+            totals = {'new': 0, 'updated': 0, 'unchanged': 0}
+            rows = 0
             try:
-                r = core._request_with_retry('GET', u, headers=core.DL_HEADERS, timeout=45, max_retries=3, session=sess)
-                j = r.json()
-                ts_list = j.get('unix_seconds') or []
-                countries = j.get('countries') or []
-                if not ts_list or not countries:
+                for k, (start_d, end_d) in enumerate(ranges):
+                    if k:
+                        time.sleep(1.5)
+                    u = f'https://api.energy-charts.info/cbpf?country={cc}&start={start_d:%Y-%m-%d}&end={end_d:%Y-%m-%d}'
+                    r = core._request_with_retry('GET', u, headers=core.DL_HEADERS, timeout=45, max_retries=3, session=sess)
+                    j = r.json()
+                    ts_list = j.get('unix_seconds') or []
+                    countries = j.get('countries') or []
+                    if not ts_list or not countries:
+                        continue
+                    unit = str(j.get('unit') or 'GW').lower()
+                    scale = 1000.0 if 'gw' in unit else 1.0
+                    idx = pd.to_datetime(ts_list, unit='s', utc=True).tz_localize(None)
+                    df = pd.DataFrame(index=idx)
+                    for item in countries:
+                        cname = str(item.get('name', '')).strip()
+                        vals = item.get('data') or []
+                        if cname and len(vals) == len(idx):
+                            df[cname] = pd.to_numeric(vals, errors='coerce') * scale
+                    df_30 = df.resample('30min').mean().dropna(how='all')
+                    res = _save_monthly_partitioned(cc, df_30, subdir=rdir, allowed_cols=None)
+                    for t in totals:
+                        totals[t] += res[t]
+                    rows += len(df_30)
+                if rows:
+                    log(f'[ENTSO-E潮流:{cc.upper()}] ✅ 保存 (新規{totals["new"]}月 更新{totals["updated"]}月 変更なし{totals["unchanged"]}月 / {rows}行)')
+                    results[cc] = {'status': 'ok', **totals, 'rows': rows}
+                else:
                     results[cc] = {'status': 'empty'}
-                    continue
-                unit = str(j.get('unit') or 'GW').lower()
-                scale = 1000.0 if 'gw' in unit else 1.0
-                idx = pd.to_datetime(ts_list, unit='s', utc=True).tz_localize(None)
-                df = pd.DataFrame(index=idx)
-                for item in countries:
-                    cname = str(item.get('name', '')).strip()
-                    vals = item.get('data') or []
-                    if cname and len(vals) == len(idx):
-                        df[cname] = pd.to_numeric(vals, errors='coerce') * scale
-                df_30 = df.resample('30min').mean().dropna(how='all')
-                res = _save_monthly_partitioned(cc, df_30, subdir=rdir, allowed_cols=None)
-                log(f'[ENTSO-E潮流:{cc.upper()}] ✅ 保存 (新規{res["new"]}月 更新{res["updated"]}月 変更なし{res["unchanged"]}月 / {len(df_30)}行)')
-                results[cc] = {'status': 'ok', **res, 'rows': int(len(df_30))}
             except Exception as e:
                 log(f'[ENTSO-E潮流:{cc.upper()}] ❌ {str(e)[:100]}')
                 results[cc] = {'status': 'error', 'detail': str(e)[:100]}
@@ -1491,6 +1527,32 @@ def parse_curtail_elj(raw: pd.DataFrame) -> pd.DataFrame:
     }).dropna(how='all')
 
 
+# 出力抑制が記録されたことのある州の表示名（region_id → 日本語）
+CURTAIL_STATE_NAMES = {
+    'india-gujarat': 'グジャラート', 'india-rajasthan': 'ラジャスタン', 'india-maharashtra': 'マハラシュトラ',
+    'india-tamil-nadu': 'タミル・ナードゥ', 'india-andhra-pradesh': 'アーンドラ・プラデーシュ',
+    'india-madhya-pradesh': 'マディヤ・プラデーシュ', 'india-karnataka': 'カルナータカ', 'india-telangana': 'テランガーナ',
+    'india-uttar-pradesh': 'ウッタル・プラデーシュ', 'india-punjab': 'パンジャーブ', 'india-kerala': 'ケーララ',
+    'india-odisha': 'オディシャ', 'india-chhattisgarh': 'チャッティースガル', 'india-assam': 'アッサム', 'india-east': 'ビハール',
+}
+
+
+def parse_curtail_elj_states(raw: pd.DataFrame) -> pd.DataFrame:
+    """州別の通常抑制（太陽光＋風力、GWh/日）を 日付×州 の表にする。"""
+    d = raw[raw['entity_kind'] == 're_state'].copy()
+    d['date'] = pd.to_datetime(d['date'], errors='coerce')
+    for c in ('solar_curtailed_gwh', 'wind_curtailed_gwh'):
+        d[c] = pd.to_numeric(d[c], errors='coerce')
+        d.loc[~d[c].between(0, CURTAIL_MAX_ENTITY_GWH), c] = np.nan
+    d['gwh'] = d[['solar_curtailed_gwh', 'wind_curtailed_gwh']].sum(axis=1, min_count=1)
+    d['state'] = d['region_id'].map(CURTAIL_STATE_NAMES).fillna(d['entity_name'])
+    return d.dropna(subset=['date']).pivot_table(index='date', columns='state', values='gwh', aggfunc='sum')
+
+
+def load_curtail_states(country: str) -> pd.DataFrame | None:
+    return load_curtail(f'{country}_states')
+
+
 def load_curtail(country: str) -> pd.DataFrame | None:
     p = OVERSEAS_DIR / 'curtail' / f'{country}.csv'
     if not p.exists():
@@ -1506,12 +1568,15 @@ def fetch_india_curtail(log_cb=None) -> dict:
 
     try:
         r = core._request_with_retry('GET', ELJ_CURTAIL_URL, headers=core.DL_HEADERS, timeout=60, max_retries=3)
-        df = parse_curtail_elj(pd.read_csv(io.BytesIO(r.content), low_memory=False))
+        raw = pd.read_csv(io.BytesIO(r.content), low_memory=False)
+        df = parse_curtail_elj(raw)
+        states = parse_curtail_elj_states(raw)
     except Exception as e:
         log(f'[インド出力抑制] ❌ 取得失敗: {str(e)[:100]}')
         return {'status': 'error', 'detail': str(e)[:100]}
     path = OVERSEAS_DIR / 'curtail' / 'in.csv'
     path.parent.mkdir(parents=True, exist_ok=True)
     st, detail = _safe_merge_df_to_csv(path, df, allowed_cols=CURTAIL_COLS)
+    _safe_merge_df_to_csv(path.with_name('in_states.csv'), states, allowed_cols=None)
     log(f'[インド出力抑制] ✅ {st} ({len(df)}日 / 最新 {df.index.max():%Y-%m-%d})')
     return {'status': st, 'rows': int(len(df)), **detail}
