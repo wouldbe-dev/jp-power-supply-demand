@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-25 06:42:35 JST",
-  "elapsed_sec": 128.1,
+  "updated_at_jst": "2026-12-26 06:42:06 JST",
+  "elapsed_sec": 127.7,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -228,7 +228,7 @@
       "new": 0,
       "updated": 1,
       "unchanged": 25,
-      "rows": 36432
+      "rows": 36480
     },
     "india_curtail": {
       "status": "unchanged",
@@ -273,32 +273,32 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-24 13:30",
-      "rows": 1804
+      "last_date": "2026-12-25 13:30",
+      "rows": 1852
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-24 04:00",
-      "rows": 1007
+      "last_date": "2026-12-25 04:00",
+      "rows": 1031
     },
     "pjm": {
       "name": "🇺🇸 PJM（米国東部・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-24 04:00",
-      "rows": 1007
+      "last_date": "2026-12-25 04:00",
+      "rows": 1031
     },
     "ercot": {
       "name": "🇺🇸 ERCOT（テキサス・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-24 05:00",
-      "rows": 1008
+      "last_date": "2026-12-25 05:00",
+      "rows": 1032
     },
     "us_monthly": {
       "name": "🇺🇸 米国全体（月次・Ember）",
@@ -369,8 +369,8 @@
       "group": "アジア",
       "resolution": "30min",
       "first_date": "2024-11-04",
-      "last_date": "2026-12-23 23:30",
-      "rows": 36432
+      "last_date": "2026-12-24 23:30",
+      "rows": 36480
     },
     "in_monthly": {
       "name": "🇮🇳 インド（月次・Ember）",
@@ -385,8 +385,8 @@
       "group": "アジア",
       "resolution": "30min",
       "first_date": "2024-12-01",
-      "last_date": "2026-12-24 23:30",
-      "rows": 36189
+      "last_date": "2026-12-25 23:30",
+      "rows": 36237
     },
     "kr_monthly": {
       "name": "🇰🇷 韓国（月次・Ember）",
