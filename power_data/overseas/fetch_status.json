@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-26 06:42:06 JST",
-  "elapsed_sec": 127.7,
+  "updated_at_jst": "2026-12-27 06:41:07 JST",
+  "elapsed_sec": 265.8,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,47 +8,47 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 460,
+      "rows": 459,
       "errors": 0
     },
     "energy_charts": {
       "eu": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=e"
+        "detail": "HTTPSConnectionPool(host='api.energy-charts.info', port=443): Read timed out. (read timeout=45)"
       },
       "de": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=d"
+        "detail": "取得元が応答しないため省略"
       },
       "fr": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=f"
+        "detail": "取得元が応答しないため省略"
       },
       "es": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=e"
+        "detail": "取得元が応答しないため省略"
       },
       "uk": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/public_power?country=u"
+        "detail": "取得元が応答しないため省略"
       }
     },
     "energy_charts_cbpf": {
       "de": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=de&start="
+        "detail": "取得元が応答しないため省略"
       },
       "fr": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=fr&start="
+        "detail": "取得元が応答しないため省略"
       },
       "es": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=es&start="
+        "detail": "取得元が応答しないため省略"
       },
       "ua": {
         "status": "error",
-        "detail": "503 Server Error: Service Unavailable for url: https://api.energy-charts.info/cbpf?country=ua&start="
+        "detail": "取得元が応答しないため省略"
       }
     },
     "ember": {
@@ -228,12 +228,12 @@
       "new": 0,
       "updated": 1,
       "unchanged": 25,
-      "rows": 36480
+      "rows": 36528
     },
     "india_curtail": {
-      "status": "unchanged",
-      "rows": 658,
-      "added": 0,
+      "status": "updated",
+      "rows": 659,
+      "added": 1,
       "updated": 0
     },
     "kpx": {
@@ -273,32 +273,32 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-25 13:30",
-      "rows": 1852
+      "last_date": "2026-12-26 13:00",
+      "rows": 1899
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-25 04:00",
-      "rows": 1031
+      "last_date": "2026-12-26 04:00",
+      "rows": 1055
     },
     "pjm": {
       "name": "🇺🇸 PJM（米国東部・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-25 04:00",
-      "rows": 1031
+      "last_date": "2026-12-26 04:00",
+      "rows": 1055
     },
     "ercot": {
       "name": "🇺🇸 ERCOT（テキサス・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-25 05:00",
-      "rows": 1032
+      "last_date": "2026-12-26 05:00",
+      "rows": 1056
     },
     "us_monthly": {
       "name": "🇺🇸 米国全体（月次・Ember）",
@@ -369,8 +369,8 @@
       "group": "アジア",
       "resolution": "30min",
       "first_date": "2024-11-04",
-      "last_date": "2026-12-24 23:30",
-      "rows": 36480
+      "last_date": "2026-12-25 23:30",
+      "rows": 36528
     },
     "in_monthly": {
       "name": "🇮🇳 インド（月次・Ember）",
@@ -385,8 +385,8 @@
       "group": "アジア",
       "resolution": "30min",
       "first_date": "2024-12-01",
-      "last_date": "2026-12-25 23:30",
-      "rows": 36237
+      "last_date": "2026-12-26 23:30",
+      "rows": 36285
     },
     "kr_monthly": {
       "name": "🇰🇷 韓国（月次・Ember）",
