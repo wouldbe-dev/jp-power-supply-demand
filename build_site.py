@@ -1416,7 +1416,7 @@ function renderEnergyTable(elId, s, opts) {
     <td class="num">${fmtPct(s.solGWh, s.reGWh)}</td>
   </tr>`);
   rows.push(`<tr>
-    <td class="indent-2">${dot('風力', '#26d0a8')}└ 風力</td>
+    <td class="indent-2">${dot('風力', '#1fb574')}└ 風力</td>
     <td class="num">${fmtGWh(s.wndGWh)}</td>
     <td class="num">${fmtPct(s.wndGWh, s.demGWh)}</td>
     <td class="num">${fmtPct(s.wndGWh, s.genGWh)}</td>
@@ -1481,9 +1481,9 @@ function renderEnergyTable(elId, s, opts) {
     };
     addCtrlRow('row-ctrl', '', `<span class="swatch" style="background:#ff8c24"></span>VRE出力制御 計（太陽＋風力）`, s.vreCtrlGWh, s.vreGWh);
     addCtrlRow('', 'indent-1', `${dot('太陽光制御', '#b45309')}├ 太陽光`, s.solCtrlGWh, s.solGWh);
-    addCtrlRow('', 'indent-1', `${dot('風力制御', '#0f766e')}└ 風力`, s.wndCtrlGWh, s.wndGWh);
+    addCtrlRow('', 'indent-1', `${dot('風力制御', '#14532d')}└ 風力`, s.wndCtrlGWh, s.wndGWh);
     if (s.hasCol['バイオマス出力制御量'] || s.bioCtrlGWh > 0) {
-      addCtrlRow('', '', `${dot('バイオマス出力制御量', '#3d702a')}バイオマス`, s.bioCtrlGWh, s.bioGWh);
+      addCtrlRow('', '', `${dot('バイオマス出力制御量', '#55591a')}バイオマス`, s.bioCtrlGWh, s.bioGWh);
       addCtrlRow('row-total', '', `<span class="swatch" style="background:#f472b6"></span>再エネ出力制御 合計（太陽＋風力＋バイオ）`, s.allReCtrlGWh, s.bioGenGWh);
     }
     ctrlHtml = `
@@ -1948,7 +1948,7 @@ async function renderStack() {
     <div class="kpi"><div class="k-label">再エネ（対需要比率 / 発電量）</div><div class="k-val" style="color:#7cb342">${kpiRe.toFixed(1)}%</div><div class="k-sub">${fmtEnergyCard(energy.reGWh)} ｜ 対総発電 ${fmtPct(energy.reGWh, energy.genGWh)}</div></div>
     <div class="kpi"><div class="k-label">太陽＋風力 VRE（対需要 / 発電量）</div><div class="k-val" style="color:#38bdf8">${kpiVre.toFixed(1)}%</div><div class="k-sub">${fmtEnergyCard(energy.vreGWh)} ｜ 再エネ内 ${fmtPct(energy.vreGWh, energy.reGWh)}</div></div>
     <div class="kpi"><div class="k-label">☀ 太陽光（発電量 / 比率）</div><div class="k-val" style="color:#ff8c24">${fmtEnergyCard(energy.solGWh)}</div><div class="k-sub">対需要 ${fmtPct(energy.solGWh, energy.demGWh)} ｜ 再エネ内 ${fmtPct(energy.solGWh, energy.reGWh)}</div></div>
-    <div class="kpi"><div class="k-label">🌀 風力（発電量 / 比率）</div><div class="k-val" style="color:#26d0a8">${fmtEnergyCard(energy.wndGWh)}</div><div class="k-sub">対需要 ${fmtPct(energy.wndGWh, energy.demGWh)} ｜ 再エネ内 ${fmtPct(energy.wndGWh, energy.reGWh)}</div></div>
+    <div class="kpi"><div class="k-label">🌀 風力（発電量 / 比率）</div><div class="k-val" style="color:#1fb574">${fmtEnergyCard(energy.wndGWh)}</div><div class="k-sub">対需要 ${fmtPct(energy.wndGWh, energy.demGWh)} ｜ 再エネ内 ${fmtPct(energy.wndGWh, energy.reGWh)}</div></div>
     <div class="kpi"><div class="k-label">原子力（対需要比率 / 発電量）</div><div class="k-val" style="color:#ffd43b">${kpiNuc.toFixed(1)}%</div><div class="k-sub">${fmtEnergyCard(energy.nucGWh)} ｜ 対総発電 ${fmtPct(energy.nucGWh, energy.genGWh)}</div></div>
     <div class="kpi"><div class="k-label">VRE出力制御率（太陽＋風力）</div><div class="k-val" style="color:#ff8c24">${kpiVreCtrl.toFixed(2)}%</div><div class="k-sub">計 ${fmtEnergyCard(energy.vreCtrlGWh)}（☀ ${fmtEnergyCard(energy.solCtrlGWh)} / ${kpiSolCtrl.toFixed(2)}% ｜ 🌀 ${fmtEnergyCard(energy.wndCtrlGWh)} / ${kpiWndCtrl.toFixed(2)}%）</div></div>
     <div class="kpi"><div class="k-label">再エネ全体制御率（+バイオ）</div><div class="k-val" style="color:#f472b6">${kpiAllReCtrl.toFixed(2)}%</div><div class="k-sub">計 ${fmtEnergyCard(energy.allReCtrlGWh)}（バイオ ${fmtEnergyCard(energy.bioCtrlGWh)} / ${kpiBioCtrl.toFixed(2)}%）</div></div>
@@ -1965,7 +1965,7 @@ async function renderStack() {
     { x: data.x, y: reShare, name: '再エネ比率(%)', type: 'scatter', mode: 'lines', line: { color: '#7cb342', width: 2 } },
     { x: data.x, y: vreShare, name: '太陽+風力(VRE)比率(%)', type: 'scatter', mode: 'lines', line: { color: '#38bdf8', width: 1.8 } },
     { x: data.x, y: solShare, name: '太陽光比率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#ff8c24', width: 1.5, dash: 'dot' } },
-    { x: data.x, y: wndShare, name: '風力比率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#26d0a8', width: 1.5, dash: 'dot' } },
+    { x: data.x, y: wndShare, name: '風力比率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#1fb574', width: 1.5, dash: 'dot' } },
     { x: data.x, y: nucShare, name: '原発比率(%)', type: 'scatter', mode: 'lines', line: { color: '#ffd43b', width: 1.8 } },
     { x: data.x, y: vreCtrlRate, name: 'VRE制御率(太陽+風力)(%)', type: 'scatter', mode: 'lines', line: { color: '#ff8c24', width: 1.8 } },
     { x: data.x, y: solCtrlRate, name: '太陽光制御率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#d97706', width: 1.5, dash: 'dot' } },
@@ -2490,7 +2490,7 @@ async function renderCurtail(rkey, info, fromDate, toDate, grain) {
 
   const keys = [...buckets.keys()].sort();
   const style = [
-    ['通常抑制：太陽光', '#ff8c24'], ['通常抑制：風力', '#26d0a8'],
+    ['通常抑制：太陽光', '#ff8c24'], ['通常抑制：風力', '#1fb574'],
     ['緊急抑制(TRAS)：太陽光', '#e0457b'], ['緊急抑制(TRAS)：風力', '#8f7bff'],
   ];
   const traces = style.map(([name, color], k) => ({
@@ -2546,7 +2546,7 @@ async function renderCurtail(rkey, info, fromDate, toDate, grain) {
   });
   await Plotly.newPlot('ov-curtail-rate', [
     line('太陽光（通常＋緊急）', both(b => pct(b.cut[0], b.gen[0])), '#ff8c24'),
-    line('風力（通常＋緊急）', both(b => pct(b.cut[1], b.gen[1])), '#26d0a8'),
+    line('風力（通常＋緊急）', both(b => pct(b.cut[1], b.gen[1])), '#1fb574'),
     line('太陽光＋風力（通常抑制だけ）', rate(b => pct(b.nCut, b.nGen)), '#9aa4bf', { dash: 'dot', width: 1.6 }),
   ], {
     template: 'plotly_dark', paper_bgcolor: '#151926', plot_bgcolor: '#0f1320', font: { color: '#e6ebf5' },
@@ -2846,7 +2846,7 @@ async function renderOverseas() {
     <div class="kpi"><div class="k-label">再エネ（${denomLabel}比率 / 発電量）</div><div class="k-val" style="color:#7cb342">${kpiRe.toFixed(1)}%</div><div class="k-sub">${fmtEnergyCard(energy.reGWh)} ｜ 対総発電 ${fmtPct(energy.reGWh, energy.genGWh)}</div></div>
     <div class="kpi"><div class="k-label">太陽＋風力 VRE（${denomLabel} / 発電量）</div><div class="k-val" style="color:#38bdf8">${kpiVre.toFixed(1)}%</div><div class="k-sub">${fmtEnergyCard(energy.vreGWh)} ｜ 再エネ内 ${fmtPct(energy.vreGWh, energy.reGWh)}</div></div>
     <div class="kpi"><div class="k-label">☀ 太陽光（発電量 / 比率）</div><div class="k-val" style="color:#ff8c24">${fmtEnergyCard(energy.solGWh)}</div><div class="k-sub">${denomLabel} ${fmtPct(energy.solGWh, ratioDenom)} ｜ 再エネ内 ${fmtPct(energy.solGWh, energy.reGWh)}</div></div>
-    <div class="kpi"><div class="k-label">🌀 風力（発電量 / 比率）</div><div class="k-val" style="color:#26d0a8">${fmtEnergyCard(energy.wndGWh)}</div><div class="k-sub">${denomLabel} ${fmtPct(energy.wndGWh, ratioDenom)} ｜ 再エネ内 ${fmtPct(energy.wndGWh, energy.reGWh)}</div></div>
+    <div class="kpi"><div class="k-label">🌀 風力（発電量 / 比率）</div><div class="k-val" style="color:#1fb574">${fmtEnergyCard(energy.wndGWh)}</div><div class="k-sub">${denomLabel} ${fmtPct(energy.wndGWh, ratioDenom)} ｜ 再エネ内 ${fmtPct(energy.wndGWh, energy.reGWh)}</div></div>
     <div class="kpi"><div class="k-label">原子力（${denomLabel}比率 / 発電量）</div><div class="k-val" style="color:#ffd43b">${kpiNuc.toFixed(1)}%</div><div class="k-sub">${fmtEnergyCard(energy.nucGWh)} ｜ 対総発電 ${fmtPct(energy.nucGWh, energy.genGWh)}</div></div>
     <div class="kpi"><div class="k-label">スポット平均価格</div><div class="k-val" style="color:#00f5ff">${avgP !== null ? avgP.toFixed(1) + ' ' + pUnit : '—'}</div><div class="k-sub">${info.has_price ? pUnit : '価格データ対象外'}</div></div>
   `;
@@ -2865,7 +2865,7 @@ async function renderOverseas() {
     { x: data.x, y: reShare, name: '再エネ比率(%)', type: 'scatter', mode: 'lines', line: { color: '#7cb342', width: 2 } },
     { x: data.x, y: vreShare, name: '太陽+風力(VRE)比率(%)', type: 'scatter', mode: 'lines', line: { color: '#38bdf8', width: 1.8 } },
     { x: data.x, y: solShare, name: '太陽光比率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#ff8c24', width: 1.5, dash: 'dot' } },
-    { x: data.x, y: wndShare, name: '風力比率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#26d0a8', width: 1.5, dash: 'dot' } },
+    { x: data.x, y: wndShare, name: '風力比率(%)', type: 'scatter', mode: 'lines', visible: 'legendonly', line: { color: '#1fb574', width: 1.5, dash: 'dot' } },
     { x: data.x, y: nucShare, name: '原発比率(%)', type: 'scatter', mode: 'lines', line: { color: '#ffd43b', width: 1.8 } },
   ], {
     template: 'plotly_dark',
@@ -3126,7 +3126,7 @@ async function renderJpStats() {
       <div class="kpi"><div class="k-label">合算 設備容量計（${L.fy}年度末）</div><div class="k-val">${L.capTot.toFixed(1)} GW</div><div class="k-sub">電気事業者 ${L.capUtil.toFixed(1)} ＋ 自家用 ${L.capJika.toFixed(1)} GW</div></div>
       <div class="kpi"><div class="k-label">合算 発電電力量計（${L.fy}年度）</div><div class="k-val">${L.genTot !== null ? (L.genTot/1000).toFixed(1) + ' TWh' : '—'}</div><div class="k-sub">電気事業者 ${(L.genUtil/1000).toFixed(1)} ＋ 自家用 ${L.genJika !== null ? (L.genJika/1000).toFixed(1) : '—'} TWh</div></div>
       <div class="kpi"><div class="k-label">☀ 太陽光（1,000kW以上合算）</div><div class="k-val" style="color:#ff8c24">${L.capSol.toFixed(2)} GW</div><div class="k-sub">事業者 ${L.capSolU.toFixed(2)} ＋ 自家用 ${L.capSolJ.toFixed(2)} GW ｜ 発電 ${L.genSol !== null ? (L.genSol/1000).toFixed(1)+' TWh' : '—'}</div></div>
-      <div class="kpi"><div class="k-label">🌀 風力（1,000kW以上合算）</div><div class="k-val" style="color:#26d0a8">${L.capWnd.toFixed(2)} GW</div><div class="k-sub">事業者 ${L.capWndU.toFixed(2)} ＋ 自家用 ${L.capWndJ.toFixed(2)} GW ｜ 発電 ${L.genWnd !== null ? (L.genWnd/1000).toFixed(1)+' TWh' : '—'}</div></div>
+      <div class="kpi"><div class="k-label">🌀 風力（1,000kW以上合算）</div><div class="k-val" style="color:#1fb574">${L.capWnd.toFixed(2)} GW</div><div class="k-sub">事業者 ${L.capWndU.toFixed(2)} ＋ 自家用 ${L.capWndJ.toFixed(2)} GW ｜ 発電 ${L.genWnd !== null ? (L.genWnd/1000).toFixed(1)+' TWh' : '—'}</div></div>
       <div class="kpi"><div class="k-label">🔥 火力 合算</div><div class="k-val" style="color:#ff4f4f">${L.capTh.toFixed(1)} GW</div><div class="k-sub">発電 ${L.genTh !== null ? (L.genTh/1000).toFixed(1)+' TWh' : '—'}</div></div>
       <div class="kpi"><div class="k-label">☢ 原子力 / 💧 水力</div><div class="k-val" style="color:#ffd43b">${L.capNuc.toFixed(1)} / ${L.capHyd.toFixed(1)} GW</div><div class="k-sub">発電 原子力 ${L.genNuc !== null ? (L.genNuc/1000).toFixed(1) : '—'} ｜ 水力 ${L.genHyd !== null ? (L.genHyd/1000).toFixed(1) : '—'} TWh</div></div>
       <div class="kpi"><div class="k-label">🔋 蓄電池 合算（${L.fy}年度末）</div><div class="k-val" style="color:#00f5ff">${(L.capBat * 1000).toFixed(0)} MW</div><div class="k-sub">${L.capBat.toFixed(3)} GW</div></div>
@@ -3138,8 +3138,8 @@ async function renderJpStats() {
 
     Plotly.newPlot('js-chart-1', [
       { x: xLab, y: rowsObj.map(r => r2(r.capSol)), name: '太陽光（事業者+自家用）', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: xLab, y: rowsObj.map(r => r2(r.capWnd)), name: '風力（事業者+自家用）', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: xLab, y: rowsObj.map(r => r2(r.capHyd)), name: '水力（事業者+自家用）', type: 'bar', marker: { color: '#3399ff' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capWnd)), name: '風力（事業者+自家用）', type: 'bar', marker: { color: '#1fb574' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capHyd)), name: '水力（事業者+自家用）', type: 'bar', marker: { color: '#3f74f6' } },
       { x: xLab, y: rowsObj.map(r => r2(r.capGeo)), name: '地熱（事業者+自家用）', type: 'bar', marker: { color: '#f06292' } },
       { x: xLab, y: rowsObj.map(r => r2(r.capBat)), name: '蓄電池（事業者+自家用）', type: 'bar', marker: { color: '#00f5ff' } },
       { x: xLab, y: rowsObj.map(r => r2(r.capNuc)), name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
@@ -3149,8 +3149,8 @@ async function renderJpStats() {
 
     Plotly.newPlot('js-chart-2', [
       { x: xLab, y: rowsObj.map(r => rT(r.genSol)), name: '太陽光（事業者+自家用）', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: xLab, y: rowsObj.map(r => rT(r.genWnd)), name: '風力（事業者+自家用）', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: xLab, y: rowsObj.map(r => rT(r.genHyd)), name: '水力（事業者+自家用）', type: 'bar', marker: { color: '#3399ff' } },
+      { x: xLab, y: rowsObj.map(r => rT(r.genWnd)), name: '風力（事業者+自家用）', type: 'bar', marker: { color: '#1fb574' } },
+      { x: xLab, y: rowsObj.map(r => rT(r.genHyd)), name: '水力（事業者+自家用）', type: 'bar', marker: { color: '#3f74f6' } },
       { x: xLab, y: rowsObj.map(r => rT(r.genGeo)), name: '地熱（事業者+自家用）', type: 'bar', marker: { color: '#f06292' } },
       { x: xLab, y: rowsObj.map(r => rT(r.genNuc)), name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
       { x: xLab, y: rowsObj.map(r => rT(r.genTh)), name: '火力（事業者+自家用）', type: 'bar', marker: { color: '#ef4444' } },
@@ -3161,7 +3161,7 @@ async function renderJpStats() {
     Plotly.newPlot('js-chart-3', [
       { x: xLab, y: rowsObj.map(r => r2(r.capSolU)), name: '太陽光（電気事業者）', type: 'bar', marker: { color: '#ff8c24' } },
       { x: xLab, y: rowsObj.map(r => r2(r.capSolJ)), name: '太陽光（自家用1,000kW+）', type: 'bar', marker: { color: '#ffb347' } },
-      { x: xLab, y: rowsObj.map(r => r2(r.capWndU)), name: '風力（電気事業者）', type: 'bar', marker: { color: '#26d0a8' } },
+      { x: xLab, y: rowsObj.map(r => r2(r.capWndU)), name: '風力（電気事業者）', type: 'bar', marker: { color: '#1fb574' } },
       { x: xLab, y: rowsObj.map(r => r2(r.capWndJ)), name: '風力（自家用1,000kW+）', type: 'bar', marker: { color: '#5eead4' } },
       totalLine(xLab, rowsObj.map(r => r2(r.capSol + r.capWnd)), 'GW', '太陽＋風力 合計', 2),
     ], baseLayout(`太陽光・風力（1,000kW以上）の電気事業者＋自家用 合算設備容量推移（GW）`, 'GW', 'stack'), { responsive: true });
@@ -3218,9 +3218,9 @@ async function renderJpStats() {
       <div class="kpi"><div class="k-label">直近12か月 総発電（電気事業者）</div><div class="k-val">${(tot12/1000).toFixed(1)} TWh</div><div class="k-sub">${range12}</div></div>
       <div class="kpi"><div class="k-label">火力 計（直近12か月）</div><div class="k-val" style="color:#ff4f4f">${(thTot12/1000).toFixed(1)} TWh</div><div class="k-sub">石炭 ${(coal12/1000).toFixed(1)} ｜ LNG ${(lng12/1000).toFixed(1)} ｜ 石油 ${(oil12/1000).toFixed(1)} TWh</div></div>
       <div class="kpi"><div class="k-label">原子力（直近12か月）</div><div class="k-val" style="color:#ffd43b">${(nuc12/1000).toFixed(1)} TWh</div><div class="k-sub">全体の ${fmtPct(nuc12, tot12)}</div></div>
-      <div class="kpi"><div class="k-label">水力 計（一般＋揚水）</div><div class="k-val" style="color:#3399ff">${(hyd12/1000).toFixed(1)} TWh</div><div class="k-sub">全体の ${fmtPct(hyd12, tot12)}</div></div>
+      <div class="kpi"><div class="k-label">水力 計（一般＋揚水）</div><div class="k-val" style="color:#3f74f6">${(hyd12/1000).toFixed(1)} TWh</div><div class="k-sub">全体の ${fmtPct(hyd12, tot12)}</div></div>
       <div class="kpi"><div class="k-label">☀ 太陽光 / 🌀 風力（電気事業者）</div><div class="k-val" style="color:#ff8c24">${(sol12/1000).toFixed(1)} / ${(wnd12/1000).toFixed(1)} TWh</div><div class="k-sub">地熱 ${(geo12/1000).toFixed(2)} TWh</div></div>
-      <div class="kpi"><div class="k-label">バイオマス（火力内再掲）</div><div class="k-val" style="color:#7cb342">${(bio12/1000).toFixed(1)} TWh</div><div class="k-sub">廃棄物再掲 ${(sumTail('廃棄物_再掲_GWh')/1000).toFixed(1)} TWh</div></div>
+      <div class="kpi"><div class="k-label">バイオマス（火力内再掲）</div><div class="k-val" style="color:#8a8f2a">${(bio12/1000).toFixed(1)} TWh</div><div class="k-sub">廃棄物再掲 ${(sumTail('廃棄物_再掲_GWh')/1000).toFixed(1)} TWh</div></div>
     `;
 
     // 2014-2015は燃料別なし -> 火力_計_GWh を別トレースで補完
@@ -3231,8 +3231,8 @@ async function renderJpStats() {
     });
     Plotly.newPlot('js-chart-1', [
       { x: ds.x, y: ds.c['太陽光_GWh'], name: '太陽光', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: ds.x, y: ds.c['風力_GWh'], name: '風力', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: ds.x, y: ds.c['水力_計_GWh'], name: '水力', type: 'bar', marker: { color: '#3399ff' } },
+      { x: ds.x, y: ds.c['風力_GWh'], name: '風力', type: 'bar', marker: { color: '#1fb574' } },
+      { x: ds.x, y: ds.c['水力_計_GWh'], name: '水力', type: 'bar', marker: { color: '#3f74f6' } },
       { x: ds.x, y: ds.c['地熱_GWh'], name: '地熱', type: 'bar', marker: { color: '#f06292' } },
       { x: ds.x, y: ds.c['原子力_GWh'], name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
       { x: ds.x, y: thUnbroken, name: '火力計（2015年度以前）', type: 'bar', marker: { color: '#ff4f4f' } },
@@ -3271,8 +3271,8 @@ async function renderJpStats() {
     const rT = v => Math.round(v / 100) / 10;
     Plotly.newPlot('js-chart-2', [
       { x: fyLabs, y: fys.map(y => rT(fyMap.get(y).sol)), name: '太陽光', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: fyLabs, y: fys.map(y => rT(fyMap.get(y).wnd)), name: '風力', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: fyLabs, y: fys.map(y => rT(fyMap.get(y).hyd)), name: '水力', type: 'bar', marker: { color: '#3399ff' } },
+      { x: fyLabs, y: fys.map(y => rT(fyMap.get(y).wnd)), name: '風力', type: 'bar', marker: { color: '#1fb574' } },
+      { x: fyLabs, y: fys.map(y => rT(fyMap.get(y).hyd)), name: '水力', type: 'bar', marker: { color: '#3f74f6' } },
       { x: fyLabs, y: fys.map(y => rT(fyMap.get(y).geo)), name: '地熱', type: 'bar', marker: { color: '#f06292' } },
       { x: fyLabs, y: fys.map(y => rT(fyMap.get(y).nuc)), name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
       { x: fyLabs, y: fys.map(y => fyMap.get(y).hasSplit ? null : rT(fyMap.get(y).thAll)), name: '火力計（2015年度以前）', type: 'bar', marker: { color: '#ff4f4f' } },
@@ -3332,7 +3332,7 @@ async function renderJpStats() {
     $('js-kpis').innerHTML = `
       <div class="kpi"><div class="k-label">総認可出力（${lx}）</div><div class="k-val">${tot.toFixed(1)} GW</div><div class="k-sub">電気事業者合計</div></div>
       <div class="kpi"><div class="k-label">火力 計</div><div class="k-val" style="color:#ff4f4f">${thTot.toFixed(1)} GW</div><div class="k-sub">LNG ${lng.toFixed(1)} ｜ 石炭 ${coal.toFixed(1)} ｜ 石油 ${oil.toFixed(1)} GW</div></div>
-      <div class="kpi"><div class="k-label">水力 計（一般＋揚水）</div><div class="k-val" style="color:#3399ff">${hyd.toFixed(1)} GW</div><div class="k-sub">一般 ${hydGen.toFixed(1)} ｜ 揚水 ${hydPump.toFixed(1)} GW</div></div>
+      <div class="kpi"><div class="k-label">水力 計（一般＋揚水）</div><div class="k-val" style="color:#3f74f6">${hyd.toFixed(1)} GW</div><div class="k-sub">一般 ${hydGen.toFixed(1)} ｜ 揚水 ${hydPump.toFixed(1)} GW</div></div>
       <div class="kpi"><div class="k-label">原子力</div><div class="k-val" style="color:#ffd43b">${nuc.toFixed(1)} GW</div><div class="k-sub">全体の ${fmtPct(nuc, tot)}</div></div>
       <div class="kpi"><div class="k-label">☀ 太陽光 / 🌀 風力（電気事業者）</div><div class="k-val" style="color:#ff8c24">${sol.toFixed(2)} / ${wnd.toFixed(2)} GW</div><div class="k-sub">地熱 ${geo.toFixed(2)} ｜ バイオ再掲 ${bio.toFixed(2)} GW</div></div>
       <div class="kpi"><div class="k-label">🔋 蓄電池（電気事業者）</div><div class="k-val" style="color:#00f5ff">${(bat * 1000).toFixed(0)} MW</div><div class="k-sub">${bat.toFixed(3)} GW（${lx}時点）</div></div>
@@ -3345,8 +3345,8 @@ async function renderJpStats() {
     });
     Plotly.newPlot('js-chart-1', [
       { x: ds.x, y: ds.c['太陽光_GW'], name: '太陽光', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: ds.x, y: ds.c['風力_GW'], name: '風力', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: ds.x, y: ds.c['水力_計_GW'], name: '水力計', type: 'bar', marker: { color: '#3399ff' } },
+      { x: ds.x, y: ds.c['風力_GW'], name: '風力', type: 'bar', marker: { color: '#1fb574' } },
+      { x: ds.x, y: ds.c['水力_計_GW'], name: '水力計', type: 'bar', marker: { color: '#3f74f6' } },
       { x: ds.x, y: ds.c['地熱_GW'], name: '地熱', type: 'bar', marker: { color: '#f06292' } },
       { x: ds.x, y: ds.c['蓄電池_GW'], name: '蓄電池', type: 'bar', marker: { color: '#00f5ff' } },
       { x: ds.x, y: ds.c['原子力_GW'], name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
@@ -3361,8 +3361,8 @@ async function renderJpStats() {
     // 新エネ・蓄電池・バイオマス再掲の拡大推移
     Plotly.newPlot('js-chart-2', [
       { x: ds.x, y: ds.c['太陽光_GW'], name: '太陽光 (GW)', type: 'scatter', mode: 'lines', line: { color: '#ff8c24', width: 2.2 } },
-      { x: ds.x, y: ds.c['風力_GW'], name: '風力 (GW)', type: 'scatter', mode: 'lines', line: { color: '#26d0a8', width: 2.2 } },
-      { x: ds.x, y: ds.c['バイオマス_再掲_GW'], name: 'バイオマス再掲 (GW)', type: 'scatter', mode: 'lines', line: { color: '#7cb342', width: 2 } },
+      { x: ds.x, y: ds.c['風力_GW'], name: '風力 (GW)', type: 'scatter', mode: 'lines', line: { color: '#1fb574', width: 2.2 } },
+      { x: ds.x, y: ds.c['バイオマス_再掲_GW'], name: 'バイオマス再掲 (GW)', type: 'scatter', mode: 'lines', line: { color: '#8a8f2a', width: 2 } },
       { x: ds.x, y: ds.c['地熱_GW'], name: '地熱 (GW)', type: 'scatter', mode: 'lines', line: { color: '#f06292', width: 1.8 } },
       { x: ds.x, y: ds.c['蓄電池_GW'], name: '蓄電池 (GW)', type: 'scatter', mode: 'lines', line: { color: '#00f5ff', width: 2.2 } },
     ], baseLayout(`電気事業者 再エネ・バイオマス・蓄電池 設備容量の詳細推移（GW）`, 'GW', 'group'), { responsive: true });
@@ -3477,7 +3477,7 @@ async function renderJpStats() {
       <div class="kpi"><div class="k-label">自家用発電 計（${lx}年度）</div><div class="k-val" style="color:#38bdf8">${(auto/1000).toFixed(1)} TWh</div><div class="k-sub">総発電の ${fmtPct(auto, tot)}（売電 ${(lastVal(ds,'発電_自家用売電_GWh')/1000).toFixed(1)} TWh）</div></div>
       <div class="kpi"><div class="k-label">系統外・純自家消費電力</div><div class="k-val" style="color:#a78bfa">${(pureSelf/1000).toFixed(1)} TWh</div><div class="k-sub">自家発 − 系統逆潮流（家庭自家用 ${(lastVal(ds,'発電_家庭自家用_GWh')/1000).toFixed(1)} TWh）</div></div>
       <div class="kpi"><div class="k-label">☀ 太陽光 計（自家消費込み）</div><div class="k-val" style="color:#ff8c24">${(solTot/1000).toFixed(1)} TWh</div><div class="k-sub">総発電の ${fmtPct(solTot, tot)}（うち自家用 ${(solAuto/1000).toFixed(1)} / 家庭 ${(solHome/1000).toFixed(1)} TWh）</div></div>
-      <div class="kpi"><div class="k-label">🌀 風力＋水力＋地熱</div><div class="k-val" style="color:#26d0a8">${((wnd+hyd+geo)/1000).toFixed(1)} TWh</div><div class="k-sub">水力 ${(hyd/1000).toFixed(1)} ｜ 風力 ${(wnd/1000).toFixed(1)} ｜ 地熱 ${(geo/1000).toFixed(1)} TWh</div></div>
+      <div class="kpi"><div class="k-label">🌀 風力＋水力＋地熱</div><div class="k-val" style="color:#1fb574">${((wnd+hyd+geo)/1000).toFixed(1)} TWh</div><div class="k-sub">水力 ${(hyd/1000).toFixed(1)} ｜ 風力 ${(wnd/1000).toFixed(1)} ｜ 地熱 ${(geo/1000).toFixed(1)} TWh</div></div>
       <div class="kpi"><div class="k-label">原子力（${lx}年度）</div><div class="k-val" style="color:#ffd43b">${(nuc/1000).toFixed(1)} TWh</div><div class="k-sub">総発電の ${fmtPct(nuc, tot)}</div></div>
       <div class="kpi"><div class="k-label">最終消費 電力化率</div><div class="k-val" style="color:#00f5ff">${elecRate.toFixed(1)}%</div><div class="k-sub">最終エネルギー消費に占める電力割合</div></div>
     `;
@@ -3487,8 +3487,8 @@ async function renderJpStats() {
     Plotly.newPlot('js-chart-1', [
       { x: xLab, y: toTWh('発電_太陽光_事業用_GWh'), name: '太陽光（事業用）', type: 'bar', marker: { color: '#ff8c24' } },
       { x: xLab, y: toTWh('発電_太陽光_自家用_GWh'), name: '太陽光（自家用・住宅/PPA等）', type: 'bar', marker: { color: '#ffb347' } },
-      { x: xLab, y: toTWh('発電_風力_GWh'), name: '風力', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: xLab, y: toTWh('発電_水力_GWh'), name: '水力（揚水除く）', type: 'bar', marker: { color: '#3399ff' } },
+      { x: xLab, y: toTWh('発電_風力_GWh'), name: '風力', type: 'bar', marker: { color: '#1fb574' } },
+      { x: xLab, y: toTWh('発電_水力_GWh'), name: '水力（揚水除く）', type: 'bar', marker: { color: '#3f74f6' } },
       { x: xLab, y: toTWh('発電_地熱_GWh'), name: '地熱', type: 'bar', marker: { color: '#f06292' } },
       { x: xLab, y: toTWh('発電_廃棄物_GWh'), name: '廃棄物発電', type: 'bar', marker: { color: '#7cb342' } },
       { x: xLab, y: toTWh('発電_電力回収_GWh'), name: '電力回収', type: 'bar', marker: { color: '#94a3b8' } },
@@ -3561,17 +3561,17 @@ async function renderJpStats() {
       <div class="kpi"><div class="k-label">総設備容量（${lx}年）</div><div class="k-val">${capTot.toFixed(1)} GW</div><div class="k-sub">全電源合計</div></div>
       <div class="kpi"><div class="k-label">再エネ設備容量</div><div class="k-val" style="color:#7cb342">${capRe.toFixed(1)} GW</div><div class="k-sub">全体の ${fmtPct(capRe, capTot)}（太陽+風力+水力+バイオ）</div></div>
       <div class="kpi"><div class="k-label">☀ 太陽光 設備容量</div><div class="k-val" style="color:#ff8c24">${capSol.toFixed(2)} GW</div><div class="k-sub">前年比 ${(capSol-capSolPrev)>=0?'+':''}${(capSol-capSolPrev).toFixed(2)} GW ｜ 全体の ${fmtPct(capSol, capTot)}</div></div>
-      <div class="kpi"><div class="k-label">🌀 風力 設備容量</div><div class="k-val" style="color:#26d0a8">${capWnd.toFixed(2)} GW</div><div class="k-sub">全体の ${fmtPct(capWnd, capTot)}</div></div>
-      <div class="kpi"><div class="k-label">水力 ＋ バイオマス</div><div class="k-val" style="color:#3399ff">${(capHyd+capBio).toFixed(1)} GW</div><div class="k-sub">水力 ${capHyd.toFixed(1)} GW ｜ バイオ ${capBio.toFixed(1)} GW</div></div>
+      <div class="kpi"><div class="k-label">🌀 風力 設備容量</div><div class="k-val" style="color:#1fb574">${capWnd.toFixed(2)} GW</div><div class="k-sub">全体の ${fmtPct(capWnd, capTot)}</div></div>
+      <div class="kpi"><div class="k-label">水力 ＋ バイオマス</div><div class="k-val" style="color:#3f74f6">${(capHyd+capBio).toFixed(1)} GW</div><div class="k-sub">水力 ${capHyd.toFixed(1)} GW ｜ バイオ ${capBio.toFixed(1)} GW</div></div>
       <div class="kpi"><div class="k-label">原子力 設備容量</div><div class="k-val" style="color:#ffd43b">${capNuc.toFixed(2)} GW</div><div class="k-sub">全体の ${fmtPct(capNuc, capTot)}</div></div>
       <div class="kpi"><div class="k-label">火力 設備容量計</div><div class="k-val" style="color:#ff4f4f">${capFossil.toFixed(1)} GW</div><div class="k-sub">ガス ${capGas.toFixed(1)} ｜ 石炭 ${capCoal.toFixed(1)} ｜ 石油他 ${capOth.toFixed(1)} GW</div></div>
     `;
 
     Plotly.newPlot('js-chart-1', [
       { x: ds.x, y: ds.c['cap_太陽光_GW'], name: '太陽光', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: ds.x, y: ds.c['cap_風力_GW'], name: '風力', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: ds.x, y: ds.c['cap_水力_GW'], name: '水力', type: 'bar', marker: { color: '#3399ff' } },
-      { x: ds.x, y: ds.c['cap_バイオマス_GW'], name: 'バイオマス', type: 'bar', marker: { color: '#7cb342' } },
+      { x: ds.x, y: ds.c['cap_風力_GW'], name: '風力', type: 'bar', marker: { color: '#1fb574' } },
+      { x: ds.x, y: ds.c['cap_水力_GW'], name: '水力', type: 'bar', marker: { color: '#3f74f6' } },
+      { x: ds.x, y: ds.c['cap_バイオマス_GW'], name: 'バイオマス', type: 'bar', marker: { color: '#8a8f2a' } },
       { x: ds.x, y: ds.c['cap_原子力_GW'], name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
       { x: ds.x, y: ds.c['cap_石炭_GW'], name: '石炭火力', type: 'bar', marker: { color: '#78716c' } },
       { x: ds.x, y: ds.c['cap_ガス_GW'], name: 'ガス火力', type: 'bar', marker: { color: '#ef4444' } },
@@ -3583,8 +3583,8 @@ async function renderJpStats() {
     const diffArr = col => ds.x.map((_, i) => i === 0 ? null : Math.round(((ds.c[col]?.[i] || 0) - (ds.c[col]?.[i - 1] || 0)) * 100) / 100);
     Plotly.newPlot('js-chart-2', [
       { x: ds.x, y: diffArr('cap_太陽光_GW'), name: '太陽光 純増 (ΔGW/年)', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: ds.x, y: diffArr('cap_風力_GW'), name: '風力 純増 (ΔGW/年)', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: ds.x, y: diffArr('cap_バイオマス_GW'), name: 'バイオマス 純増 (ΔGW/年)', type: 'bar', marker: { color: '#7cb342' } },
+      { x: ds.x, y: diffArr('cap_風力_GW'), name: '風力 純増 (ΔGW/年)', type: 'bar', marker: { color: '#1fb574' } },
+      { x: ds.x, y: diffArr('cap_バイオマス_GW'), name: 'バイオマス 純増 (ΔGW/年)', type: 'bar', marker: { color: '#8a8f2a' } },
       { x: ds.x, y: diffArr('cap_石炭_GW'), name: '石炭 純増 (ΔGW/年)', type: 'bar', visible: 'legendonly', marker: { color: '#78716c' } },
       { x: ds.x, y: diffArr('cap_ガス_GW'), name: 'ガス 純増 (ΔGW/年)', type: 'bar', visible: 'legendonly', marker: { color: '#ef4444' } },
     ], baseLayout(`再エネ設備容量の年間純増量（前年比 ΔGW）`, 'ΔGW / 年', 'group'), { responsive: true });
@@ -3592,7 +3592,7 @@ async function renderJpStats() {
     if (all.ep002_cap && all.ep002_cap.x.length) {
       $('js-chart-3-card').classList.remove('hidden');
       const ep = all.ep002_cap;
-      const epCols = [['太陽光_GW','太陽光','#ff8c24'],['風力_GW','風力','#26d0a8'],['水力_計_GW','水力','#3399ff'],['地熱_GW','地熱','#f06292'],['蓄電池_GW','蓄電池','#00f5ff'],['原子力_GW','原子力','#ffd43b'],['火力_計_GW','火力計','#ff4f4f']];
+      const epCols = [['太陽光_GW','太陽光','#ff8c24'],['風力_GW','風力','#1fb574'],['水力_計_GW','水力','#3f74f6'],['地熱_GW','地熱','#f06292'],['蓄電池_GW','蓄電池','#00f5ff'],['原子力_GW','原子力','#ffd43b'],['火力_計_GW','火力計','#ff4f4f']];
       Plotly.newPlot('js-chart-3', [
         ...epCols.filter(([c]) => ep.c[c]).map(([c, nm, col]) => ({
           x: ep.x, y: ep.c[c], name: nm, type: 'bar', marker: { color: col }
@@ -3662,9 +3662,9 @@ async function renderJpStats() {
 
     Plotly.newPlot('js-chart-1', [
       { x: dm.x, y: dm.c['太陽光_GWh'], name: '太陽光', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: dm.x, y: dm.c['風力_GWh'], name: '風力', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: dm.x, y: dm.c['水力_GWh'], name: '水力', type: 'bar', marker: { color: '#3399ff' } },
-      { x: dm.x, y: dm.c['バイオマス_GWh'], name: 'バイオマス', type: 'bar', marker: { color: '#7cb342' } },
+      { x: dm.x, y: dm.c['風力_GWh'], name: '風力', type: 'bar', marker: { color: '#1fb574' } },
+      { x: dm.x, y: dm.c['水力_GWh'], name: '水力', type: 'bar', marker: { color: '#3f74f6' } },
+      { x: dm.x, y: dm.c['バイオマス_GWh'], name: 'バイオマス', type: 'bar', marker: { color: '#8a8f2a' } },
       { x: dm.x, y: dm.c['地熱他再エネ_GWh'], name: '地熱・他再エネ', type: 'bar', marker: { color: '#f06292' } },
       { x: dm.x, y: dm.c['原子力_GWh'], name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
       { x: dm.x, y: dm.c['石炭_GWh'], name: '石炭火力', type: 'bar', marker: { color: '#78716c' } },
@@ -3677,9 +3677,9 @@ async function renderJpStats() {
       const toT = col => (dy.c[col] || []).map(v => v === null ? null : Math.round(v / 100) / 10);
       Plotly.newPlot('js-chart-2', [
         { x: dy.x, y: toT('gen_太陽光_GWh'), name: '太陽光', type: 'bar', marker: { color: '#ff8c24' } },
-        { x: dy.x, y: toT('gen_風力_GWh'), name: '風力', type: 'bar', marker: { color: '#26d0a8' } },
-        { x: dy.x, y: toT('gen_水力_GWh'), name: '水力', type: 'bar', marker: { color: '#3399ff' } },
-        { x: dy.x, y: toT('gen_バイオマス_GWh'), name: 'バイオマス', type: 'bar', marker: { color: '#7cb342' } },
+        { x: dy.x, y: toT('gen_風力_GWh'), name: '風力', type: 'bar', marker: { color: '#1fb574' } },
+        { x: dy.x, y: toT('gen_水力_GWh'), name: '水力', type: 'bar', marker: { color: '#3f74f6' } },
+        { x: dy.x, y: toT('gen_バイオマス_GWh'), name: 'バイオマス', type: 'bar', marker: { color: '#8a8f2a' } },
         { x: dy.x, y: toT('gen_地熱他再エネ_GWh'), name: '地熱・他', type: 'bar', marker: { color: '#f06292' } },
         { x: dy.x, y: toT('gen_原子力_GWh'), name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
         { x: dy.x, y: toT('gen_石炭_GWh'), name: '石炭火力', type: 'bar', marker: { color: '#78716c' } },
@@ -3692,7 +3692,7 @@ async function renderJpStats() {
     if (all.ep002_gen && all.ep002_gen.x.length) {
       $('js-chart-3-card').classList.remove('hidden');
       const ep = all.ep002_gen;
-      const epCols = [['太陽光_GWh','太陽光','#ff8c24'],['風力_GWh','風力','#26d0a8'],['水力_計_GWh','水力','#3399ff'],['地熱_GWh','地熱','#f06292'],['原子力_GWh','原子力','#ffd43b'],['火力_計_GWh','火力計','#ff4f4f']];
+      const epCols = [['太陽光_GWh','太陽光','#ff8c24'],['風力_GWh','風力','#1fb574'],['水力_計_GWh','水力','#3f74f6'],['地熱_GWh','地熱','#f06292'],['原子力_GWh','原子力','#ffd43b'],['火力_計_GWh','火力計','#ff4f4f']];
       Plotly.newPlot('js-chart-3', [
         ...epCols.filter(([c]) => ep.c[c]).map(([c, nm, col]) => ({
           x: ep.x, y: ep.c[c], name: nm, type: 'bar', marker: { color: col }
@@ -3745,9 +3745,9 @@ async function renderJpStats() {
     const xLab = ds.x.map(y => y + '年度');
     Plotly.newPlot('js-chart-1', [
       { x: xLab, y: ds.c['一次_太陽光_PJ'], name: '太陽光', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: xLab, y: ds.c['一次_風力_PJ'], name: '風力', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: xLab, y: ds.c['一次_水力_PJ'], name: '水力', type: 'bar', marker: { color: '#3399ff' } },
-      { x: xLab, y: ds.c['一次_バイオマス_PJ'], name: 'バイオマス', type: 'bar', marker: { color: '#7cb342' } },
+      { x: xLab, y: ds.c['一次_風力_PJ'], name: '風力', type: 'bar', marker: { color: '#1fb574' } },
+      { x: xLab, y: ds.c['一次_水力_PJ'], name: '水力', type: 'bar', marker: { color: '#3f74f6' } },
+      { x: xLab, y: ds.c['一次_バイオマス_PJ'], name: 'バイオマス', type: 'bar', marker: { color: '#8a8f2a' } },
       { x: xLab, y: ds.c['一次_地熱_PJ'], name: '地熱', type: 'bar', marker: { color: '#f06292' } },
       { x: xLab, y: ds.c['一次_未活用_PJ'], name: '未活用エネルギー', type: 'bar', marker: { color: '#94a3b8' } },
       { x: xLab, y: ds.c['一次_原子力_PJ'], name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
@@ -3809,7 +3809,7 @@ async function renderJpStats() {
       <div class="kpi"><div class="k-label">石炭火力（発電端）</div><div class="k-val" style="color:#a8a29e">${(coal/1000).toFixed(1)} TWh</div><div class="k-sub">発電端の ${fmtPct(coal, genTot)}</div></div>
       <div class="kpi"><div class="k-label">LNG火力（発電端）</div><div class="k-val" style="color:#ef4444">${(lng/1000).toFixed(1)} TWh</div><div class="k-sub">発電端の ${fmtPct(lng, genTot)}（石油 ${(oil/1000).toFixed(1)} TWh）</div></div>
       <div class="kpi"><div class="k-label">原子力（発電端）</div><div class="k-val" style="color:#ffd43b">${(nuc/1000).toFixed(1)} TWh</div><div class="k-sub">発電端の ${fmtPct(nuc, genTot)}</div></div>
-      <div class="kpi"><div class="k-label">バイオマス（再掲・混焼含む）</div><div class="k-val" style="color:#7cb342">${(bio/1000).toFixed(1)} TWh</div><div class="k-sub">廃棄物再掲 ${(lastVal(ds,'廃棄物_再掲_GWh')/1000).toFixed(1)} TWh</div></div>
+      <div class="kpi"><div class="k-label">バイオマス（再掲・混焼含む）</div><div class="k-val" style="color:#8a8f2a">${(bio/1000).toFixed(1)} TWh</div><div class="k-sub">廃棄物再掲 ${(lastVal(ds,'廃棄物_再掲_GWh')/1000).toFixed(1)} TWh</div></div>
     `;
 
     const toT = col => (ds.c[col] || []).map(v => v === null ? null : Math.round(v / 100) / 10);
@@ -3821,9 +3821,9 @@ async function renderJpStats() {
     });
     Plotly.newPlot('js-chart-1', [
       { x: xLab, y: toT('太陽光_GWh'), name: '太陽光（電気事業者）', type: 'bar', marker: { color: '#ff8c24' } },
-      { x: xLab, y: toT('風力_GWh'), name: '風力', type: 'bar', marker: { color: '#26d0a8' } },
-      { x: xLab, y: toT('水力_一般_GWh'), name: '水力（一般）', type: 'bar', marker: { color: '#3399ff' } },
-      { x: xLab, y: toT('水力_揚水_GWh'), name: '水力（揚水）', type: 'bar', marker: { color: '#818cf8' } },
+      { x: xLab, y: toT('風力_GWh'), name: '風力', type: 'bar', marker: { color: '#1fb574' } },
+      { x: xLab, y: toT('水力_一般_GWh'), name: '水力（一般）', type: 'bar', marker: { color: '#3f74f6' } },
+      { x: xLab, y: toT('水力_揚水_GWh'), name: '水力（揚水）', type: 'bar', marker: { color: '#a78bfa' } },
       { x: xLab, y: toT('地熱_GWh'), name: '地熱', type: 'bar', marker: { color: '#f06292' } },
       { x: xLab, y: toT('原子力_GWh'), name: '原子力', type: 'bar', marker: { color: '#ffd43b' } },
       { x: xLab, y: thUnbroken, name: '火力（合計・2022年度以前）', type: 'bar', marker: { color: '#ff4f4f' } },
@@ -3831,7 +3831,7 @@ async function renderJpStats() {
       { x: xLab, y: toT('火力_LNG_GWh'), name: '火力（LNG）', type: 'bar', marker: { color: '#ef4444' } },
       { x: xLab, y: toT('火力_石油_GWh'), name: '火力（石油）', type: 'bar', marker: { color: '#991b1b' } },
       { x: xLab, y: toT('火力_その他ガス_GWh'), name: '火力（その他ガス）', type: 'bar', marker: { color: '#fb7185' } },
-      { x: xLab, y: toT('火力_その他_GWh'), name: '火力（その他・専焼バイオ等）', type: 'bar', marker: { color: '#7cb342' } },
+      { x: xLab, y: toT('火力_その他_GWh'), name: '火力（その他・専焼バイオ等）', type: 'bar', marker: { color: '#8a8f2a' } },
       totalLine(xLab, toT('発電端_計_GWh'), 'TWh', '発電端 合計', 1),
     ], baseLayout(`補足調査：電気事業者 電源別 発電端電力量（${ds.x[0]}〜${lx}年度 / TWh）`, 'TWh', 'stack'), { responsive: true });
 
@@ -3843,7 +3843,7 @@ async function renderJpStats() {
     lay2.yaxis2 = { title: '所内消費率 (%)', overlaying: 'y', side: 'right', showgrid: false, color: '#00f5ff', tickfont: { color: '#00f5ff' } };
     lay2.margin.r = 64;
     Plotly.newPlot('js-chart-2', [
-      { x: xLab, y: toT('バイオマス_再掲_GWh'), name: 'バイオマス（再掲 TWh）', type: 'bar', marker: { color: '#7cb342' } },
+      { x: xLab, y: toT('バイオマス_再掲_GWh'), name: 'バイオマス（再掲 TWh）', type: 'bar', marker: { color: '#8a8f2a' } },
       { x: xLab, y: toT('廃棄物_再掲_GWh'), name: '廃棄物（再掲 TWh）', type: 'bar', marker: { color: '#94a3b8' } },
       { x: xLab, y: ownPct, name: '所内消費率 (%)', type: 'scatter', mode: 'lines+markers', yaxis: 'y2', line: { color: '#00f5ff', width: 2.2 } },
     ], lay2, { responsive: true });
