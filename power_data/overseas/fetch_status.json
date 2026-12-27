@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-27 06:41:07 JST",
-  "elapsed_sec": 265.8,
+  "updated_at_jst": "2026-12-27 09:35:01 JST",
+  "elapsed_sec": 269.1,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,7 +8,7 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 459,
+      "rows": 465,
       "errors": 0
     },
     "energy_charts": {
@@ -226,22 +226,22 @@
     "india": {
       "status": "ok",
       "new": 0,
-      "updated": 1,
-      "unchanged": 25,
+      "updated": 0,
+      "unchanged": 26,
       "rows": 36528
     },
     "india_curtail": {
       "status": "updated",
-      "rows": 659,
+      "rows": 660,
       "added": 1,
       "updated": 0
     },
     "kpx": {
       "status": "ok",
       "new": 0,
-      "updated": 1,
-      "unchanged": 1,
-      "rows": 528
+      "updated": 0,
+      "unchanged": 2,
+      "rows": 480
     },
     "eia": {
       "us48": {
@@ -249,21 +249,21 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 245
+        "rows": 221
       },
       "pjm": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 245
+        "updated": 0,
+        "unchanged": 1,
+        "rows": 221
       },
       "ercot": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 246
+        "updated": 0,
+        "unchanged": 1,
+        "rows": 222
       }
     }
   },
@@ -273,8 +273,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-26 13:00",
-      "rows": 1899
+      "last_date": "2026-12-26 16:00",
+      "rows": 1905
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
