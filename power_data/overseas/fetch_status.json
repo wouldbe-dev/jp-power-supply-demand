@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-28 22:19:43 JST",
-  "elapsed_sec": 125.4,
+  "updated_at_jst": "2026-12-29 06:46:39 JST",
+  "elapsed_sec": 237.1,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -8,36 +8,36 @@
       "new": 0,
       "updated": 1,
       "unchanged": 0,
-      "rows": 443,
+      "rows": 460,
       "errors": 0
     },
     "energy_charts": {
       "eu": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 238
       },
       "de": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 478
       },
       "fr": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 474
       },
       "es": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 475
       }
     },
@@ -47,28 +47,28 @@
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 505
+        "rows": 523
       },
       "fr": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 505
+        "rows": 523
       },
       "es": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 505
+        "rows": 523
       },
       "ua": {
         "status": "ok",
         "new": 0,
         "updated": 1,
         "unchanged": 0,
-        "rows": 506
+        "rows": 524
       }
     },
     "ember": {
@@ -246,29 +246,29 @@
     "india": {
       "status": "ok",
       "new": 0,
-      "updated": 1,
-      "unchanged": 25,
+      "updated": 0,
+      "unchanged": 26,
       "rows": 36624
     },
     "india_curtail": {
-      "status": "updated",
+      "status": "unchanged",
       "rows": 661,
-      "added": 1,
+      "added": 0,
       "updated": 0
     },
     "kpx": {
       "status": "ok",
       "new": 0,
-      "updated": 0,
-      "unchanged": 2,
-      "rows": 480
+      "updated": 1,
+      "unchanged": 1,
+      "rows": 528
     },
     "elexon": {
       "status": "ok",
       "new": 0,
-      "updated": 0,
-      "unchanged": 2,
-      "rows": 458
+      "updated": 1,
+      "unchanged": 1,
+      "rows": 475
     },
     "eia": {
       "us48": {
@@ -281,15 +281,15 @@
       "pjm": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 245
       },
       "ercot": {
         "status": "ok",
         "new": 0,
-        "updated": 1,
-        "unchanged": 0,
+        "updated": 0,
+        "unchanged": 1,
         "rows": 246
       }
     }
@@ -300,8 +300,8 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-28 05:00",
-      "rows": 1979
+      "last_date": "2026-12-28 13:30",
+      "rows": 1996
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
@@ -372,16 +372,16 @@
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-01-01",
-      "last_date": "2026-12-28 12:30",
-      "rows": 17354
+      "last_date": "2026-12-28 21:00",
+      "rows": 17371
     },
     "ua_cbpf": {
       "name": "🇺🇦 ウクライナ（ライブ越境潮流・ENTSO-E）",
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-01-01",
-      "last_date": "2026-12-28 10:30",
-      "rows": 17350
+      "last_date": "2026-12-28 19:30",
+      "rows": 17368
     },
     "ua_monthly": {
       "name": "🇺🇦 ウクライナ（電源構成 2014〜2022・Ember月次）",
@@ -412,8 +412,8 @@
       "group": "アジア",
       "resolution": "30min",
       "first_date": "2024-12-01",
-      "last_date": "2026-12-27 23:30",
-      "rows": 36333
+      "last_date": "2026-12-28 23:30",
+      "rows": 36381
     },
     "kr_monthly": {
       "name": "🇰🇷 韓国（月次・Ember）",
