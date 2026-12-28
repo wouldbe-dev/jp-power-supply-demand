@@ -370,5 +370,47 @@ class KpxTest(unittest.TestCase):
         self.assertEqual(got['需要'], 45500 + 20000 + 100 + 13000 + 500 + 4000 - 2700)
 
 
+class ElexonTest(unittest.TestCase):
+    T1, T2 = '2026-06-15T12:00:00Z', '2026-06-15T12:30:00Z'
+
+    def _fuel(self, t):
+        vals = {'CCGT': 5000, 'OCGT': 10, 'COAL': 0, 'OIL': 0, 'NUCLEAR': 3000, 'NPSHYD': 400, 'WIND': 2200,
+                'BIOMASS': 1700, 'OTHER': 300, 'PS': -600, 'INTFR': 2000, 'INTNED': 500, 'INTIRL': -450}
+        return [{'startTime': t, 'fuelType': k, 'generation': v} for k, v in vals.items()]
+
+    def test_mapping_and_demand_includes_solar(self):
+        out = ocore.parse_elexon(
+            self._fuel(self.T1) + self._fuel(self.T2),
+            [{'startTime': t, 'initialDemandOutturn': 13000} for t in (self.T1, self.T2)],
+            [{'startTime': self.T1, 'data': [{'psrType': 'Solar', 'quantity': 11000.0}, {'psrType': 'Nuclear', 'quantity': 1}]}],
+        )
+        got = out.loc['2026-06-15 12:00']
+        self.assertEqual((got['火力'], got['太陽光'], got['需要']), (5010, 11000, 24000))
+        self.assertEqual((got['連系線移入'], got['連系線移出']), (2500, -450))
+        self.assertEqual((got['揚水発電'], got['揚水動力']), (0, -600))
+        # 太陽光が未公表の時刻は、需要を小さく見せず空欄にする
+        self.assertTrue(pd.isna(out.loc['2026-06-15 12:30', '需要']))
+        self.assertEqual(out.loc['2026-06-15 12:30', '火力'], 5010)
+
+    def test_dropped_metering_is_blank(self):
+        fuel = [{**r, 'generation': 0} if not r['fuelType'].startswith('INT') else r for r in self._fuel(self.T1)]
+        out = ocore.parse_elexon(
+            fuel, [{'startTime': self.T1, 'initialDemandOutturn': 14000}],
+            [{'startTime': self.T1, 'data': [{'psrType': 'Solar', 'quantity': 3000.0}]}],
+        ).iloc[0]
+        self.assertEqual((out['需要'], out['太陽光']), (17000, 3000))
+        self.assertTrue(out.drop(['需要', '太陽光']).isna().all())
+
+    def test_failure_keeps_saved_chunks(self):
+        ok = mock.Mock()
+        ok.json.side_effect = [{'data': self._fuel(self.T1)}, {'data': []}, {'data': []}]
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(ocore, 'OVERSEAS_DIR', Path(td)), \
+                mock.patch.object(ocore.time, 'sleep'), \
+                mock.patch.object(core, '_request_with_retry', side_effect=[ok, ok, ok, requests.Timeout('x')]):
+            res = ocore.fetch_elexon()
+            self.assertEqual((res['status'], res['rows']), ('error', 1))
+            self.assertTrue((Path(td) / 'uk' / '2026-06.csv').exists())
+
+
 if __name__ == '__main__':
     unittest.main()

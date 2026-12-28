@@ -88,6 +88,7 @@ def main():
     ap.add_argument('--skip-eia', action='store_true')
     ap.add_argument('--skip-india', action='store_true')
     ap.add_argument('--skip-kpx', action='store_true')
+    ap.add_argument('--skip-elexon', action='store_true')
     args = ap.parse_args()
 
     started = core.now_jst()
@@ -108,6 +109,8 @@ def main():
         results['india_curtail'] = ocore.fetch_india_curtail(log_cb=log)
     if not args.skip_kpx:
         results['kpx'] = ocore.fetch_kpx(days_back=args.days, log_cb=log)
+    if not args.skip_elexon:
+        results['elexon'] = ocore.fetch_elexon(days_back=args.days, log_cb=log)
     if not args.skip_eia:
         results['eia'] = ocore.fetch_eia(days_back=args.days, initial_days=args.initial_days, log_cb=log)
 

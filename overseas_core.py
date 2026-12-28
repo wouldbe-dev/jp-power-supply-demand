@@ -7,7 +7,7 @@
 対応データ源:
   1. CAISO Today's Outlook（APIキー不要・5分→30分値・大型蓄電池含む）
   2. ENTSO-E via Fraunhofer ISE Energy-Charts API（APIキー不要・15分〜1h値＋EUR/MWhスポット価格）
-     - EU全体(eu), ドイツ(de), フランス(fr), スペイン(es), イギリス(uk)
+     - EU全体(eu), ドイツ(de), フランス(fr), スペイン(es)
   3. Ember Monthly Global CSV（APIキー不要・2016〜最新月の月次平均MW）
      - アフリカ主要6か国: 南アフリカ, ケニア, エジプト, モロッコ, ナイジェリア, チュニジア
      - 米国全体（月次フォールバック: EIAキー未設定でも全米の長期推移を表示可能）
@@ -17,6 +17,7 @@
      - 公式サイトは海外からの接続を拒否するため、日報を毎日収集・公開している
        Grid-Sentinel データセット（CC BY-SA 4.0）を利用する
   6. 韓国 KPX（韓国電力取引所）発電源別5分値（APIキー不要・5分→30分値）
+  7. 英国 Elexon Insights（グレートブリテン・APIキー不要・30分値）
   ※ 中国・台湾・フィリピン・タイ・マレーシアは Ember 月次、インドネシアは Ember 年次
 """
 
@@ -145,15 +146,13 @@ OVERSEAS_REGIONS = {
         'note': '15分値を30分平均化＋前日スポット価格(ES)',
     },
     'uk': {
-        'name': '🇬🇧 イギリス（Energy-Charts）',
+        'name': '🇬🇧 イギリス（グレートブリテン・Elexon）',
         'group': '欧州 ENTSO-E',
-        'source': 'energy_charts',
-        'country': 'uk',
-        'bzn': None,
+        'source': 'elexon',
         'resolution': '30min',
         'tz_label': 'UTC',
         'price_unit': None,
-        'note': 'Energy-Charts API（30分値）',
+        'note': 'Contains BMRS data © Elexon Limited copyright and database right 2026。北アイルランドを除く。需要は系統需要に太陽光の推計を加えた値。配電網側の小規模な風力などは含まない',
     },
     'ua_cbpf': {
         'name': '🇺🇦 ウクライナ（ライブ越境潮流・ENTSO-E）',
@@ -877,7 +876,7 @@ def _catchup_ranges(saved: pd.DataFrame | None, today: date, days_back: int, ini
 
 
 def fetch_energy_charts(days_back: int = 10, initial_days: int = 60, log_cb=None) -> dict:
-    """ENTSO-E主要国（EU/DE/FR/ES/UK）をEnergy-Charts APIから取得して月別保存。"""
+    """ENTSO-E主要国（EU/DE/FR/ES）をEnergy-Charts APIから取得して月別保存。"""
     def log(msg: str):
         if log_cb:
             log_cb(msg)
@@ -1563,6 +1562,118 @@ def fetch_kpx(days_back: int = 10, log_cb=None) -> dict:
         log(f'[韓国] ❌ 取得失敗（{rows}行まで保存）: {str(e)[:100]}')
         return {'status': 'error', 'detail': str(e)[:100], **totals, 'rows': rows}
     log(f'[韓国] ✅ 保存完了 ({rows}行 / {yesterday} まで)')
+    return {'status': 'ok', **totals, 'rows': rows}
+
+
+# ══════════════════════════════════════════════════════════
+# 6b. 英国 Elexon（グレートブリテン・30分値・APIキー不要）
+# ══════════════════════════════════════════════════════════
+
+# Energy-Charts の「uk」は一部地域の発電しか含まないため、英国は Elexon Insights から取得する
+ELEXON_API = 'https://data.elexon.co.uk/bmrs/api/v1'
+ELEXON_FIRST_DATE = date(2026, 1, 1)
+ELEXON_CHUNK_DAYS = 7
+ELEXON_FUELS = {
+    '火力': ['CCGT', 'OCGT', 'COAL', 'OIL'],
+    '原子力': ['NUCLEAR'],
+    '水力': ['NPSHYD'],
+    '風力': ['WIND'],
+    'バイオマス': ['BIOMASS'],
+    'その他': ['OTHER'],
+}
+# 発電と連系線の合計がINDOをこれ以上下回る時刻は、計測の欠落とみなす（通常は+1,000MW前後）
+ELEXON_MIN_BALANCE_MW = -1500
+
+
+def parse_elexon(fuel: list[dict], demand: list[dict], per_type: list[dict]) -> pd.DataFrame:
+    """Elexonの燃料別発電(FUELHH)・需要(INDO)・太陽光推計を統一スキーマ（UTC・30分値）にする。
+
+    INDO は配電網側の太陽光で減った後の需要なので、太陽光の推計を発電と需要の両方に加える。
+    太陽光がまだ公表されていない時刻は、需要も空欄にする。
+    燃料別発電は計測が落ちると0や一部だけの値になるため、需要と大きく合わない時刻の発電は空欄にする。
+    """
+    if not fuel:
+        return pd.DataFrame()
+    f = pd.DataFrame(fuel)
+    f['generation'] = pd.to_numeric(f['generation'], errors='coerce')
+    f = f.pivot_table(index='startTime', columns='fuelType', values='generation', aggfunc='last')
+
+    out = pd.DataFrame(index=f.index)
+    for col, names in ELEXON_FUELS.items():
+        cols = [c for c in names if c in f.columns]
+        if cols:
+            out[col] = f[cols].sum(axis=1, min_count=1).clip(lower=0)
+    if 'PS' in f.columns:
+        out['揚水発電'] = f['PS'].clip(lower=0)
+        out['揚水動力'] = f['PS'].clip(upper=0)
+    links = [c for c in f.columns if c.startswith('INT')]
+    if links:
+        out['連系線移入'] = f[links].clip(lower=0).sum(axis=1, min_count=1)
+        out['連系線移出'] = f[links].clip(upper=0).sum(axis=1, min_count=1)
+
+    solar = pd.Series({
+        r['startTime']: x.get('quantity')
+        for r in per_type for x in r.get('data') or [] if x.get('psrType') == 'Solar'
+    }, dtype=float).reindex(out.index)
+    indo = pd.Series({r['startTime']: r.get('initialDemandOutturn') for r in demand}, dtype=float).reindex(out.index)
+    supply = out.sum(axis=1)
+    bad = (supply - indo < ELEXON_MIN_BALANCE_MW) | (out.get('原子力', pd.Series(1, index=out.index)) <= 0)
+    out.loc[bad] = np.nan
+    out['太陽光'] = solar.clip(lower=0)
+    out['需要'] = indo.where(indo > 0) + out['太陽光']
+
+    out.index = pd.to_datetime(out.index, utc=True).tz_localize(None)
+    return out.sort_index().dropna(how='all')
+
+
+def fetch_elexon(days_back: int = 10, log_cb=None) -> dict:
+    """英国（グレートブリテン）の30分値を月別保存する。初回は ELEXON_FIRST_DATE から取得する。"""
+    def log(msg: str):
+        if log_cb:
+            log_cb(msg)
+
+    # 途中で止まった場合や長く空いた場合も、保存済みの最終日から続きを取る
+    saved = load_overseas_region('uk')
+    today = datetime.now(timezone.utc).date()
+    start = ELEXON_FIRST_DATE
+    if saved is not None and not saved.empty:
+        start = max(start, min(today, saved.index.max().date()) - timedelta(days=days_back - 1))
+
+    sess = requests.Session()
+
+    def get(path: str) -> list[dict]:
+        r = core._request_with_retry('GET', f'{ELEXON_API}/{path}&format=json', headers=core.DL_HEADERS,
+                                     timeout=45, max_retries=3, session=sess)
+        return r.json().get('data') or []
+
+    totals = {'new': 0, 'updated': 0, 'unchanged': 0}
+    rows = 0
+    try:
+        while start <= today:
+            end = min(start + timedelta(days=ELEXON_CHUNK_DAYS - 1), today)
+            # 決済日は英国時間なので、夏は前日23時(UTC)から始まる。前後1時間の重なりは保存時にまとまる
+            days = f'settlementDateFrom={start}&settlementDateTo={end}'
+            df = parse_elexon(
+                get(f'datasets/FUELHH?{days}'),
+                get(f'demand/outturn?{days}'),
+                get(f'generation/actual/per-type?from={start - timedelta(days=1)}T23:00Z&to={end}T23:30Z'),
+            )
+            if not df.empty:
+                res = _save_monthly_partitioned('uk', df)
+                for k in totals:
+                    totals[k] += res[k]
+                rows += len(df)
+            start = end + timedelta(days=1)
+            time.sleep(0.5)
+    except Exception as e:
+        log(f'[英国] ❌ 取得失敗（{rows}行まで保存）: {str(e)[:100]}')
+        return {'status': 'error', 'detail': str(e)[:100], **totals, 'rows': rows}
+    finally:
+        sess.close()
+    if not rows:
+        log('[英国] ⚠ 取得データなし')
+        return {'status': 'error', 'detail': '取得データなし'}
+    log(f'[英国] ✅ 保存完了 ({rows}行)')
     return {'status': 'ok', **totals, 'rows': rows}
 
 

@@ -80,6 +80,15 @@ git push -u origin main
   python -m unittest discover -s tests -v
   ```
 
+## 英国のデータの出典とライセンス
+
+英国（グレートブリテン・北アイルランドを除く）の30分値は [Elexon Insights Solution](https://bmrs.elexon.co.uk/) から取得しています。
+
+> Contains BMRS data © Elexon Limited copyright and database right 2026（[ライセンス](https://www.elexon.co.uk/bsc/data/balancing-mechanism-reporting-agent/copyright-licence-bmrs-data/)）
+
+- 「需要」は系統需要（INDO）に太陽光の推計を加えた値です。配電網側の小規模な風力などは含みません。
+- 計測が落ちて需要と大きく合わない時刻は、発電を空欄にしています。
+
 ## インドのデータの出典とライセンス
 
 `power_data/overseas/in/` は、NLDC / Grid-India の日報（15分値）を収集・公開している [Grid-Sentinel](https://github.com/HalcyonVector/Grid-Sentinel) のデータを、30分平均への変換と計測欠落の除外を行って保存したものです。元データと同じ [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) で提供します。

@@ -2592,7 +2592,7 @@ async function renderOverseas() {
   $('ov-eia-note').classList.toggle('hidden', !!STATE.meta.overseas?.eia_configured);
   const fst = STATE.meta.overseas?.fetch_status;
   const fres = fst?.results || {};
-  const failed = [fres.energy_charts?.[rkey], fres.eia?.[rkey], rkey === 'caiso' ? fres.caiso : null, rkey === 'kr' ? fres.kpx : null, rkey === 'in' ? fres.india : null]
+  const failed = [fres.energy_charts?.[rkey], fres.eia?.[rkey], rkey === 'caiso' ? fres.caiso : null, rkey === 'kr' ? fres.kpx : null, rkey === 'uk' ? fres.elexon : null, rkey === 'in' ? fres.india : null]
     .find(r => r?.status === 'error');
   $('ov-fetch-note').classList.toggle('hidden', !failed);
   if (failed) {
