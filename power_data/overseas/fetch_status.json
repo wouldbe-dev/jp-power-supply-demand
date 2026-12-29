@@ -1,6 +1,6 @@
 {
-  "updated_at_jst": "2026-12-29 06:46:39 JST",
-  "elapsed_sec": 237.1,
+  "updated_at_jst": "2026-12-30 06:49:59 JST",
+  "elapsed_sec": 342.1,
   "eia_configured": true,
   "results": {
     "caiso": {
@@ -13,62 +13,38 @@
     },
     "energy_charts": {
       "eu": {
-        "status": "ok",
-        "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 238
+        "status": "error",
+        "detail": "HTTPSConnectionPool(host='api.energy-charts.info', port=443): Read timed out. (read timeout=45)"
       },
       "de": {
-        "status": "ok",
-        "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 478
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "fr": {
-        "status": "ok",
-        "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 474
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "es": {
-        "status": "ok",
-        "new": 0,
-        "updated": 0,
-        "unchanged": 1,
-        "rows": 475
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       }
     },
     "energy_charts_cbpf": {
       "de": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 523
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "fr": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 523
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "es": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 523
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       },
       "ua": {
-        "status": "ok",
-        "new": 0,
-        "updated": 1,
-        "unchanged": 0,
-        "rows": 524
+        "status": "error",
+        "detail": "取得元が応答しないため省略"
       }
     },
     "ember": {
@@ -246,14 +222,14 @@
     "india": {
       "status": "ok",
       "new": 0,
-      "updated": 0,
-      "unchanged": 26,
-      "rows": 36624
+      "updated": 1,
+      "unchanged": 25,
+      "rows": 36672
     },
     "india_curtail": {
-      "status": "unchanged",
-      "rows": 661,
-      "added": 0,
+      "status": "updated",
+      "rows": 662,
+      "added": 1,
       "updated": 0
     },
     "kpx": {
@@ -268,7 +244,7 @@
       "new": 0,
       "updated": 1,
       "unchanged": 1,
-      "rows": 475
+      "rows": 523
     },
     "eia": {
       "us48": {
@@ -281,15 +257,15 @@
       "pjm": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
+        "updated": 1,
+        "unchanged": 0,
         "rows": 245
       },
       "ercot": {
         "status": "ok",
         "new": 0,
-        "updated": 0,
-        "unchanged": 1,
+        "updated": 1,
+        "unchanged": 0,
         "rows": 246
       }
     }
@@ -300,32 +276,32 @@
       "group": "米国",
       "resolution": "30min",
       "first_date": "2026-11-17",
-      "last_date": "2026-12-28 13:30",
-      "rows": 1996
+      "last_date": "2026-12-29 13:30",
+      "rows": 2044
     },
     "us48": {
       "name": "🇺🇸 全米 US48（EIA・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-28 04:00",
-      "rows": 1103
+      "last_date": "2026-12-29 04:00",
+      "rows": 1127
     },
     "pjm": {
       "name": "🇺🇸 PJM（米国東部・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-28 04:00",
-      "rows": 1103
+      "last_date": "2026-12-29 04:00",
+      "rows": 1127
     },
     "ercot": {
       "name": "🇺🇸 ERCOT（テキサス・1時間値）",
       "group": "米国",
       "resolution": "1h",
       "first_date": "2026-11-12",
-      "last_date": "2026-12-28 05:00",
-      "rows": 1104
+      "last_date": "2026-12-29 05:00",
+      "rows": 1128
     },
     "us_monthly": {
       "name": "🇺🇸 米国全体（月次・Ember）",
@@ -372,8 +348,8 @@
       "group": "欧州 ENTSO-E",
       "resolution": "30min",
       "first_date": "2026-01-01",
-      "last_date": "2026-12-28 21:00",
-      "rows": 17371
+      "last_date": "2026-12-29 21:00",
+      "rows": 17419
     },
     "ua_cbpf": {
       "name": "🇺🇦 ウクライナ（ライブ越境潮流・ENTSO-E）",
@@ -396,8 +372,8 @@
       "group": "アジア",
       "resolution": "30min",
       "first_date": "2024-11-04",
-      "last_date": "2026-12-27 23:30",
-      "rows": 36624
+      "last_date": "2026-12-28 23:30",
+      "rows": 36672
     },
     "in_monthly": {
       "name": "🇮🇳 インド（月次・Ember）",
@@ -412,8 +388,8 @@
       "group": "アジア",
       "resolution": "30min",
       "first_date": "2024-12-01",
-      "last_date": "2026-12-28 23:30",
-      "rows": 36381
+      "last_date": "2026-12-29 23:30",
+      "rows": 36429
     },
     "kr_monthly": {
       "name": "🇰🇷 韓国（月次・Ember）",
